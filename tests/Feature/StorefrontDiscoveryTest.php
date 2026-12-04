@@ -135,6 +135,9 @@ class StorefrontDiscoveryTest extends TestCase
             ->assertOk()
             ->assertSee('fetchpriority="high"', false)
             ->assertSee('imagesrcset=', false)
+            ->assertSee('home-hero-media', false)
+            ->assertSee('home-hero-image', false)
+            ->assertSee('object-fit: contain', false)
             ->assertSee('width=320', false)
             ->assertSee('width=480', false);
     }

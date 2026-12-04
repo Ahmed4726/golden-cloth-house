@@ -31,8 +31,14 @@
                                 <i class="fa-solid fa-file-pdf fs-3"></i>
                             </div>
                             <div>
-                                <h2 class="h5 fw-bold mb-1">Choose catalogue PDF</h2>
-                                <p class="text-secondary small mb-0">Maximum 200 MB. The selected file is rendered locally in your browser.</p>
+                                <h2 class="h5 fw-bold mb-1">{{ isset($catalogImport) ? 'Saved catalogue PDF' : 'Choose catalogue PDF' }}</h2>
+                                <p class="text-secondary small mb-0">
+                                    @if (isset($catalogImport))
+                                        This saved PDF loads automatically. You can also select another PDF to start a new catalog.
+                                    @else
+                                        Maximum 200 MB. The selected file is rendered locally in your browser.
+                                    @endif
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -41,7 +47,7 @@
                     </div>
                     <div class="col-lg-3 d-grid">
                         <button id="startButton" class="btn btn-dark btn-lg" type="button">
-                            <i class="fa-solid fa-folder-open me-1"></i> Open Catalogue
+                            <i class="fa-solid fa-folder-open me-1"></i> {{ isset($catalogImport) ? 'Open Saved Catalogue' : 'Open Catalogue' }}
                         </button>
                     </div>
                     <div class="col-12">
@@ -278,12 +284,22 @@
 
 @push('scripts')
     @vite('resources/js/catalog-pdf.js')
+    @php
+        $savedCatalogData = isset($catalogImport) ? [
+            'import_uuid' => $catalogImport->uuid,
+            'name' => $catalogImport->name,
+            'preset' => $catalogImport->presetData(),
+            'finalize_url' => route('catalog-imports.finalize', $catalogImport),
+            'pdf_url' => route('catalog-imports.pdf', $catalogImport),
+        ] : null;
+    @endphp
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const csrf = @json(csrf_token());
             const storeUrl = @json(route('catalog-imports.store'));
             const categories = @json($categories);
             const brands = @json($brands);
+            const savedCatalog = {{ Illuminate\Support\Js::from($savedCatalogData) }};
 
             const input = document.getElementById('pdfInput');
             const startButton = document.getElementById('startButton');
@@ -321,9 +337,9 @@
             const catalogPieceCount = document.getElementById('catalogPieceCount');
 
             let pdfDocument = null;
-            let finalizeUrl = null;
-            let importUuid = null;
-            let catalogPreset = null;
+            let finalizeUrl = savedCatalog?.finalize_url ?? null;
+            let importUuid = savedCatalog?.import_uuid ?? null;
+            let catalogPreset = savedCatalog?.preset ?? null;
             let products = [];
             let activeProduct = 0;
             let previewPage = 1;
@@ -760,29 +776,35 @@
             }
 
             startButton.addEventListener('click', async () => {
-                const file = input.files?.[0];
-                if (!file) {
+                const file = input.files?.[0] ?? null;
+                if (!file && !savedCatalog) {
                     uploadStatus.innerHTML = '<span class="text-danger">Please select a PDF first.</span>';
                     return;
                 }
-                if (file.type !== 'application/pdf') {
+                if (file && file.type !== 'application/pdf') {
                     uploadStatus.innerHTML = '<span class="text-danger">Please select a valid PDF file.</span>';
                     return;
                 }
 
                 startButton.disabled = true;
-                uploadStatus.textContent = 'Saving PDF and preparing the viewer…';
+                uploadStatus.textContent = file
+                    ? 'Saving PDF and preparing the viewer…'
+                    : 'Loading the saved PDF and preparing the viewer…';
 
                 try {
-                    const payload = await uploadPdf(file);
+                    const payload = file ? await uploadPdf(file) : savedCatalog;
                     if (!payload.import_uuid) throw new Error('The uploaded PDF did not return a catalog identifier.');
                     finalizeUrl = payload.finalize_url;
                     importUuid = payload.import_uuid;
-                    catalogName.textContent = payload.name || file.name;
-                    setPresetValue(catalogTitle, payload.name || file.name.replace(/\.pdf$/i, ''));
+                    catalogName.textContent = payload.name || file?.name || 'Catalog';
+                    setPresetValue(catalogTitle, payload.name || file?.name.replace(/\.pdf$/i, '') || '');
 
-                    const buffer = await file.arrayBuffer();
-                    pdfDocument = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+                    if (file) {
+                        const buffer = await file.arrayBuffer();
+                        pdfDocument = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+                    } else {
+                        pdfDocument = await pdfjsLib.getDocument({ url: payload.pdf_url }).promise;
+                    }
 
                     builder.classList.remove('d-none');
 
@@ -825,8 +847,14 @@
                     console.error(error);
                     uploadStatus.innerHTML = `<span class="text-danger">${escapeHtml(error.message || 'Unable to open the PDF.')}</span>`;
                     startButton.disabled = false;
+                    if (savedCatalog) input.disabled = false;
                 }
             });
+
+            if (savedCatalog) {
+                input.disabled = true;
+                startButton.click();
+            }
 
             addDesign.addEventListener('click', () => {
                 addProduct();

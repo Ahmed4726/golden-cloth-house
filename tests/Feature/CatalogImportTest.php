@@ -36,6 +36,54 @@ class CatalogImportTest extends TestCase
         Storage::disk('public')->assertExists($import->pdf_path);
     }
 
+    public function test_opening_an_uploaded_catalog_loads_its_saved_pdf_in_the_upload_builder(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $pdfPath = 'catalog-imports/saved-catalog.pdf';
+        Storage::disk('public')->put($pdfPath, "%PDF-1.4\n%%EOF");
+        $import = CatalogImport::create([
+            'name' => 'Saved Catalog',
+            'pdf_path' => $pdfPath,
+            'status' => 'uploaded',
+        ]);
+
+        $response = $this->withSession(['admin_user_id' => $user->id])
+            ->get(route('catalog-imports.builder', $import))
+            ->assertOk()
+            ->assertViewIs('catalog-imports.create')
+            ->assertSee('Saved catalogue PDF')
+            ->assertSee('id="pdfInput"', false)
+            ->assertSee('Open Saved Catalogue');
+
+        $this->assertStringContainsString('pdf_url', $response->getContent());
+    }
+
+    public function test_admin_can_stream_saved_catalog_pdf_using_byte_ranges(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $pdfContents = "%PDF-1.4\nsaved catalog data\n%%EOF";
+        $import = CatalogImport::create([
+            'name' => 'Saved Catalog',
+            'pdf_path' => 'catalog-imports/saved-catalog.pdf',
+            'status' => 'uploaded',
+        ]);
+        Storage::disk('public')->put($import->pdf_path, $pdfContents);
+
+        $response = $this->withSession(['admin_user_id' => $user->id])
+            ->withHeader('Range', 'bytes=0-4')
+            ->get(route('catalog-imports.pdf', $import))
+            ->assertStatus(206)
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Range', 'bytes 0-4/'.strlen($pdfContents));
+
+        $this->assertSame(
+            Storage::disk('public')->path($import->pdf_path),
+            $response->baseResponse->getFile()->getPathname()
+        );
+    }
+
     public function test_admin_can_create_a_product_from_selected_pdf_images_with_three_percent_discount(): void
     {
         Storage::fake('public');

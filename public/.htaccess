@@ -25,6 +25,10 @@
 
 </IfModule>
 
+<IfModule mod_mime.c>
+    AddType application/javascript .mjs
+</IfModule>
+
 <IfModule mod_setenvif.c>
     SetEnvIf Request_URI "^/storage/(products|slides|responsive)/" immutable_media
 </IfModule>

@@ -119,9 +119,23 @@ class CatalogImportController extends Controller
 
     public function builder(CatalogImport $catalogImport)
     {
-        return redirect()
-            ->route('catalog-imports.create')
-            ->with('info', 'For a reliable import, please re-select the original PDF. The new builder reads the PDF directly from your computer and does not stream it through Laravel.');
+        abort_unless(Storage::disk('public')->exists($catalogImport->pdf_path), 404, 'The saved catalog PDF could not be found.');
+
+        return view('catalog-imports.create', [
+            'catalogImport' => $catalogImport,
+            'categories' => Category::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(),
+            'brands' => Brand::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(),
+            'fabrics' => Fabric::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(),
+        ]);
     }
 
     public function review(CatalogImport $catalogImport)
@@ -164,7 +178,15 @@ class CatalogImportController extends Controller
 
     public function pdf(CatalogImport $catalogImport)
     {
-        abort(410, 'The catalog PDF endpoint is no longer used. Re-select the original PDF in the catalog builder.');
+        $disk = Storage::disk('public');
+
+        abort_unless($disk->exists($catalogImport->pdf_path), 404, 'The saved catalog PDF could not be found.');
+
+        return response()->file($disk->path($catalogImport->pdf_path), [
+            'Cache-Control' => 'private, no-store',
+            'Content-Type' => 'application/pdf',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function storagePdf(string $filename)

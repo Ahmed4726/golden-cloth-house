@@ -8,18 +8,17 @@
             <div>
                 <p class="eyebrow">Catalog import</p>
                 <h1>Product Builder</h1>
-                <p class="muted">Preview the complete PDF page, select images, arrange their order, then create the product.</p>
+                <p class="muted">Your saved catalog PDF opens automatically. Preview pages, select images, arrange their order, then create products.</p>
             </div>
             <a class="button button-secondary" href="{{ route('catalog-imports.index') }}">Back to Imports</a>
         </div>
 
         <section class="panel upload-panel">
             <div>
-                <h2>1. Select Catalog PDF</h2>
-                <p class="muted">The original PDF stays in your browser. Page thumbnails are low-resolution only for speed; selected product images are rendered again at high resolution when you create products.</p>
+                <h2>1. Saved Catalog PDF</h2>
+                <p class="muted">The uploaded PDF is loaded from this catalog. Page thumbnails are low-resolution for speed; selected product images are rendered at high resolution when you create products.</p>
             </div>
-            <input id="pdfFile" type="file" accept="application/pdf">
-            <div id="fileStatus" class="status">No PDF selected.</div>
+            <div id="fileStatus" class="status">Loading saved PDF…</div>
         </section>
 
         <div class="builder-layout">
@@ -42,7 +41,7 @@
                 </div>
 
                 <div id="pageContainer" class="pdf-grid">
-                    <div class="empty-state">Select a PDF above to load all pages.</div>
+                    <div class="empty-state">Loading the saved catalog PDF…</div>
                 </div>
             </section>
 
@@ -173,6 +172,8 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const finalizeUrl = @json(route('catalog-imports.finalize', $catalogImport));
+            const pdfUrl = @json(route('catalog-imports.pdf', $catalogImport));
+            const pdfName = @json($catalogImport->name.'.pdf');
             const categories = @json($categories);
             const brands = @json($brands);
             const knownCatalog = @json($catalogImport->presetData());
@@ -374,18 +375,16 @@
                 updatePageSelection();
             }
 
-            async function loadPdf(file) {
+            async function loadPdf() {
                 if (loading) return;
                 loading = true;
-                fileStatus.textContent = `Reading ${file.name}…`;
+                fileStatus.textContent = `Loading ${pdfName}…`;
                 pageStatus.textContent = 'Opening PDF…';
                 pageProgress.style.width = '0%';
                 pageContainer.innerHTML = '<div class="empty-state">Opening PDF and preparing page previews…</div>';
                 thumbnails = new Map();
                 try {
-                    const buffer = await file.arrayBuffer();
-                    if (!buffer.byteLength) throw new Error('The selected PDF contains no data.');
-                    pdfDocument = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+                    pdfDocument = await pdfjsLib.getDocument({ url: pdfUrl }).promise;
                     products = [];
                     activeProduct = 0;
                     const preset = knownCatalog?.products || [];
@@ -401,12 +400,12 @@
                     renderProducts();
                     updatePageSelection();
                     pageStatus.textContent = `${pdfDocument.numPages} pages ready.`;
-                    fileStatus.textContent = `${file.name} · ${pdfDocument.numPages} pages loaded.`;
+                    fileStatus.textContent = `${pdfName} · ${pdfDocument.numPages} pages loaded.`;
                 } catch (error) {
                     console.error(error);
                     pageContainer.innerHTML = `<div class="error-box"><strong>PDF could not be opened.</strong><br>${escapeHtml(error.message || error)}</div>`;
                     pageStatus.textContent = 'PDF error';
-                    fileStatus.textContent = 'Could not read this PDF.';
+                    fileStatus.textContent = 'Could not load the saved PDF.';
                 } finally { loading = false; }
             }
 
@@ -466,11 +465,6 @@
                 if (event.key === 'ArrowLeft') movePreview(-1);
                 if (event.key === 'ArrowRight') movePreview(1);
             });
-            pdfFile.addEventListener('change', event => {
-                const file = event.target.files?.[0];
-                if (file) loadPdf(file);
-            });
-
             document.getElementById('addDesign').addEventListener('click', () => addProduct({ name: `Design ${String(products.length + 1).padStart(2, '0')}`, discount_percent: 3, stock_quantity: 3 }));
 
             document.getElementById('createProducts').addEventListener('click', async () => {
@@ -521,6 +515,8 @@
                     button.disabled = false;
                 }
             });
+
+            loadPdf();
         });
     </script>
 @endsection

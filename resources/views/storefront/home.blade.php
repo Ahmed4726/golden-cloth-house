@@ -50,8 +50,8 @@
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 @endphp
 
-@if ($slides->first()?->image_path)
-    @push('head')
+@push('head')
+    @if ($slides->first()?->image_path)
         <link
             rel="preload"
             as="image"
@@ -60,61 +60,211 @@
             imagesizes="100vw"
             fetchpriority="high"
         >
-    @endpush
-@endif
+    @endif
+    <style>
+        .home-hero {
+            position: relative;
+            z-index: 0;
+            overflow: hidden;
+            isolation: isolate;
+            background: #171411;
+        }
+
+        .home-hero-media {
+            position: relative;
+            height: clamp(25rem, 42vw, 42rem);
+            overflow: hidden;
+            background: #171411;
+        }
+
+        .home-hero-image {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+        }
+
+        .home-hero-shade {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background: linear-gradient(90deg, rgb(0 0 0 / 48%), transparent 68%),
+                linear-gradient(0deg, rgb(0 0 0 / 58%), transparent 55%);
+            pointer-events: none;
+        }
+
+        .home-hero-caption {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: flex;
+            align-items: flex-end;
+            padding: 2rem clamp(2rem, 7vw, 7rem) 4rem;
+            pointer-events: none;
+        }
+
+        .home-hero-copy {
+            width: min(100%, 55rem);
+            color: #fff;
+            text-shadow: 0 2px 18px rgb(0 0 0 / 35%);
+        }
+
+        .home-hero-copy h1 {
+            font-size: clamp(2rem, 4vw, 4rem);
+            line-height: 1.08;
+        }
+
+        .home-hero-copy p {
+            max-width: 46rem;
+        }
+
+        .home-hero-caption .btn {
+            pointer-events: auto;
+        }
+
+        .home-hero-button {
+            padding: 0.65rem 1.5rem;
+        }
+
+        .home-hero .carousel-control-prev,
+        .home-hero .carousel-control-next {
+            z-index: 4;
+            top: 50%;
+            bottom: auto;
+            width: 3.25rem;
+            height: 3.25rem;
+            border: 1px solid rgb(255 255 255 / 55%);
+            border-radius: 50%;
+            background: rgb(0 0 0 / 42%);
+            opacity: 1;
+            transform: translateY(-50%);
+        }
+
+        .home-hero .carousel-control-prev {
+            left: clamp(1rem, 2.5vw, 2.5rem);
+        }
+
+        .home-hero .carousel-control-next {
+            right: clamp(1rem, 2.5vw, 2.5rem);
+        }
+
+        .home-hero .carousel-indicators {
+            position: absolute;
+            right: 0;
+            bottom: 1rem;
+            left: 0;
+            z-index: 4;
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        .home-hero .carousel-indicators [data-bs-target] {
+            width: 2rem;
+            height: 0.2rem;
+            margin: 0 0.25rem;
+            border: 0;
+            background-color: #fff;
+            opacity: 0.55;
+        }
+
+        .home-hero .carousel-indicators .active {
+            opacity: 1;
+        }
+
+        @media (min-width: 992px) {
+            .home-hero-image {
+                object-fit: contain;
+                object-position: right center;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .home-hero-media {
+                height: auto;
+                aspect-ratio: 21 / 9;
+            }
+
+            .home-hero-caption {
+                padding: 0.5rem 0.75rem 2.25rem;
+            }
+
+            .home-hero-copy h1 {
+                margin-bottom: 0.25rem !important;
+                font-size: clamp(1rem, 5vw, 1.25rem);
+                line-height: 1.2;
+            }
+
+            .home-hero-copy .small {
+                margin-bottom: 0.15rem !important;
+                font-size: 0.65rem;
+            }
+
+            .home-hero-button {
+                padding: 0.35rem 0.65rem;
+                font-size: 0.7rem;
+            }
+
+            .home-hero .carousel-control-prev,
+            .home-hero .carousel-control-next {
+                width: 2.5rem;
+                height: 2.5rem;
+            }
+        }
+    </style>
+@endpush
 
 @section('content')
     <section
         id="homeHero"
-        class="carousel slide"
+        class="carousel slide home-hero"
         data-bs-ride="carousel"
         aria-label="Featured collection"
     >
         <div class="carousel-inner">
             @forelse ($slides as $index => $slide)
                 <div class="carousel-item {{ $index === 0 ? 'active' : '' }}">
-                    <div class="ratio ratio-21x9">
-                        <div class="position-absolute top-0 start-0 w-100 h-100">
-                            <img
-                                class="position-absolute top-0 start-0 w-100 h-100 object-fit-cover"
-                                src="{{ $slide->imageUrl(960) ?: asset('images/product-placeholder.svg') }}"
-                                @if ($slide->image_path)
-                                    srcset="{{ $slide->imageUrl(480) }} 480w, {{ $slide->imageUrl(640) }} 640w, {{ $slide->imageUrl(960) }} 960w, {{ $slide->imageUrl(1280) }} 1280w"
-                                    sizes="100vw"
+                    <div class="home-hero-media">
+                        <img
+                            class="home-hero-image"
+                            src="{{ $slide->imageUrl(960) ?: asset('images/product-placeholder.svg') }}"
+                            @if ($slide->image_path)
+                                srcset="{{ $slide->imageUrl(480) }} 480w, {{ $slide->imageUrl(640) }} 640w, {{ $slide->imageUrl(960) }} 960w, {{ $slide->imageUrl(1280) }} 1280w"
+                                sizes="100vw"
+                            @endif
+                            alt="{{ $slide->title ?: config('store.name') }}"
+                            loading="{{ $index === 0 ? 'eager' : 'lazy' }}"
+                            fetchpriority="{{ $index === 0 ? 'high' : 'auto' }}"
+                            decoding="async"
+                            onerror="this.onerror=null;this.src='{{ asset('images/product-placeholder.svg') }}';"
+                        >
+                        <div class="home-hero-shade"></div>
+                        <div class="home-hero-caption">
+                            <div class="home-hero-copy">
+                                @if ($slide->subtitle)
+                                    <div class="small text-uppercase fw-semibold mb-2">
+                                        {{ $slide->subtitle }}
+                                    </div>
                                 @endif
-                                alt="{{ $slide->title ?: config('store.name') }}"
-                                loading="{{ $index === 0 ? 'eager' : 'lazy' }}"
-                                fetchpriority="{{ $index === 0 ? 'high' : 'auto' }}"
-                                decoding="async"
-                                onerror="this.onerror=null;this.src='{{ asset('images/product-placeholder.svg') }}';"
-                            >
 
-                            <div class="position-absolute bottom-0 start-0 d-flex align-items-center justify-content-between gap-2 w-100 p-2 p-sm-4 text-white">
-                                <div class="min-w-0">
-                                    @if ($slide->subtitle)
-                                        <div class="small text-uppercase fw-semibold text-truncate">
-                                            {{ $slide->subtitle }}
-                                        </div>
-                                    @endif
+                                @if ($slide->title)
+                                    <h1 class="fw-bold mb-2 text-break">
+                                        {{ $slide->title }}
+                                    </h1>
+                                @endif
 
-                                    @if ($slide->title)
-                                        <h1 class="h5 fw-bold mb-0 text-break">
-                                            {{ $slide->title }}
-                                        </h1>
-                                    @endif
-
-                                    @if ($slide->description)
-                                        <p class="small mb-0 mt-1 d-none d-lg-block">
-                                            {{ $slide->description }}
-                                        </p>
-                                    @endif
-                                </div>
+                                @if ($slide->description)
+                                    <p class="mb-3 d-none d-md-block">
+                                        {{ $slide->description }}
+                                    </p>
+                                @endif
 
                                 @if ($slide->button_url)
-                                    <a
-                                        class="btn btn-light btn-sm text-uppercase fw-bold flex-shrink-0"
-                                        href="{{ $slide->button_url }}"
-                                    >
+                                    <a class="btn btn-light text-uppercase fw-bold home-hero-button" href="{{ $slide->button_url }}">
                                         {{ $slide->button_text ?: 'Shop now' }}
                                     </a>
                                 @endif
