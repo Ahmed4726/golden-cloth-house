@@ -137,6 +137,7 @@ class StorefrontDiscoveryTest extends TestCase
             ->assertSee('imagesrcset=', false)
             ->assertSee('home-hero-media', false)
             ->assertSee('home-hero-image', false)
+            ->assertSee('home-hero-backdrop', false)
             ->assertSee('object-fit: contain', false)
             ->assertSee('width=320', false)
             ->assertSee('width=480', false);
@@ -214,7 +215,7 @@ class StorefrontDiscoveryTest extends TestCase
         libxml_clear_errors();
         libxml_use_internal_errors($previousErrorSetting);
         $this->assertTrue($loaded);
-        $images = (new DOMXPath($document))->query('//*[@aria-label="Featured collection"]//img');
+        $images = (new DOMXPath($document))->query('//*[@aria-label="Featured collection"]//img[not(contains(@class, "home-hero-backdrop"))]');
         $this->assertNotFalse($images);
         $this->assertSame(1, $images->length);
 

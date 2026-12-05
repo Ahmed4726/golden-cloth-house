@@ -77,6 +77,16 @@
             background: #171411;
         }
 
+        .home-hero-backdrop {
+            position: absolute;
+            inset: -1rem;
+            width: calc(100% + 2rem);
+            height: calc(100% + 2rem);
+            object-fit: cover;
+            filter: blur(1rem) brightness(0.65);
+            transform: scale(1.04);
+        }
+
         .home-hero-image {
             position: absolute;
             inset: 0;
@@ -84,6 +94,7 @@
             height: 100%;
             object-fit: cover;
             object-position: center;
+            z-index: 1;
         }
 
         .home-hero-shade {
@@ -229,6 +240,18 @@
             @forelse ($slides as $index => $slide)
                 <div class="carousel-item {{ $index === 0 ? 'active' : '' }}">
                     <div class="home-hero-media">
+                        <img
+                            class="home-hero-backdrop"
+                            src="{{ $slide->imageUrl(960) ?: asset('images/product-placeholder.svg') }}"
+                            @if ($slide->image_path)
+                                srcset="{{ $slide->imageUrl(480) }} 480w, {{ $slide->imageUrl(640) }} 640w, {{ $slide->imageUrl(960) }} 960w, {{ $slide->imageUrl(1280) }} 1280w"
+                                sizes="100vw"
+                            @endif
+                            alt=""
+                            aria-hidden="true"
+                            loading="{{ $index === 0 ? 'eager' : 'lazy' }}"
+                            decoding="async"
+                        >
                         <img
                             class="home-hero-image"
                             src="{{ $slide->imageUrl(960) ?: asset('images/product-placeholder.svg') }}"
