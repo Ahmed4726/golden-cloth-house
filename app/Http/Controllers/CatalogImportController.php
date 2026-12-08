@@ -8,12 +8,15 @@ use App\Models\Category;
 use App\Models\Fabric;
 use App\Models\HomepageSlide;
 use App\Models\Product;
+use App\Support\Code128Barcode;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 use RuntimeException;
 
 class CatalogImportController extends Controller
@@ -150,6 +153,36 @@ class CatalogImportController extends Controller
         ]);
     }
 
+    public function barcodes(CatalogImport $catalogImport, Code128Barcode $barcodeGenerator): View|RedirectResponse
+    {
+        abort_unless($catalogImport->status === 'published', 404);
+
+        $products = $catalogImport->products()->orderBy('id')->get();
+        $unsupportedProducts = $products->filter(
+            fn (Product $product): bool => ! $barcodeGenerator->supports($product->sku)
+        );
+
+        if ($unsupportedProducts->isNotEmpty()) {
+            $skus = $unsupportedProducts
+                ->map(fn (Product $product): string => $product->sku ?: '[empty SKU]')
+                ->join(', ');
+
+            return redirect()
+                ->route('catalog-imports.review', $catalogImport)
+                ->with('error', 'Barcode labels could not be generated for these SKUs. Use printable ASCII characters: '.$skus);
+        }
+
+        $labels = $products->map(fn (Product $product): array => [
+            'product' => $product,
+            'barcode' => $barcodeGenerator->toSvg($product->sku),
+        ]);
+
+        return view('catalog-imports.barcodes', [
+            'catalogImport' => $catalogImport,
+            'labels' => $labels,
+        ]);
+    }
+
     public function publish(CatalogImport $catalogImport)
     {
         if (! in_array($catalogImport->status, ['completed', 'published'], true)) {
@@ -173,7 +206,7 @@ class CatalogImportController extends Controller
 
         return redirect()
             ->route('catalog-imports.review', $catalogImport)
-            ->with('success', 'Catalog products and generated homepage assets are now published.');
+            ->with('success', 'Catalog products and generated homepage assets are now published. Product barcode labels are ready to print.');
     }
 
     public function pdf(CatalogImport $catalogImport)
@@ -204,7 +237,18 @@ class CatalogImportController extends Controller
         $data = $request->validate([
             'products' => ['required', 'array', 'min:1', 'max:100'],
             'products.*.name' => ['required', 'string', 'max:255'],
-            'products.*.sku' => ['required', 'string', 'max:20', 'distinct:ignore_case', Rule::unique('products', 'sku')],
+            'products.*.sku' => [
+                'required',
+                'string',
+                'max:20',
+                'distinct:ignore_case',
+                Rule::unique('products', 'sku'),
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && preg_match('/^[\x20-\x7E]+$/D', $value) !== 1) {
+                        $fail('Each product SKU must use printable ASCII characters so its Code 128 barcode can be printed.');
+                    }
+                },
+            ],
             'products.*.description' => ['nullable', 'string', 'max:10000'],
             'products.*.retail_price' => ['required', 'numeric', 'min:0'],
             'products.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],

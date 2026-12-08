@@ -6,12 +6,14 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Fabric;
 use App\Models\Product;
+use App\Support\Code128Barcode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class ProductController extends Controller
 {
@@ -132,6 +134,21 @@ class ProductController extends Controller
             'categories' => Category::where('active', true)->orderBy('sort_order')->orderBy('name')->get(),
             'brands' => Brand::where('active', true)->orderBy('sort_order')->orderBy('name')->get(),
             'fabrics' => Fabric::where('active', true)->orderBy('sort_order')->orderBy('name')->get(),
+        ]);
+    }
+
+    public function barcode(Product $product, Code128Barcode $barcodeGenerator): View|RedirectResponse
+    {
+        if (! $barcodeGenerator->supports($product->sku)) {
+            return back()->with(
+                'error',
+                'This SKU contains characters unsupported by a Code 128 barcode. Edit it to use printable ASCII characters.'
+            );
+        }
+
+        return view('products.barcode', [
+            'product' => $product,
+            'barcode' => $barcodeGenerator->toSvg($product->sku),
         ]);
     }
 

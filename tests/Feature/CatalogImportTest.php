@@ -187,9 +187,27 @@ class CatalogImportTest extends TestCase
             ->assertSee('Publish catalog');
 
         $this->withSession(['admin_user_id' => $user->id])
+            ->get(route('catalog-imports.barcodes', $import))
+            ->assertNotFound();
+
+        $this->withSession(['admin_user_id' => $user->id])
             ->post(route('catalog-imports.publish', $import))
             ->assertRedirect(route('catalog-imports.review', $import))
             ->assertSessionHas('success');
+
+        $this->get(route('catalog-imports.review', $import))
+            ->assertOk()
+            ->assertSee(route('catalog-imports.barcodes', $import), false)
+            ->assertSee(route('products.barcode', $product), false);
+
+        $this->withSession(['admin_user_id' => $user->id])
+            ->get(route('catalog-imports.barcodes', $import))
+            ->assertOk()
+            ->assertSee('Lime Vol-552 — Design 01')
+            ->assertSee('LIME-552-DESIGN-01', false)
+            ->assertSee('Code 128 barcode for LIME-552-DESIGN-01', false)
+            ->assertSee('50 x 30 mm thermal stickers')
+            ->assertSee('window.print()', false);
 
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
@@ -218,6 +236,18 @@ class CatalogImportTest extends TestCase
         Storage::disk('public')->assertMissing($product->media_paths[0]);
         Storage::disk('public')->assertMissing($brand->logo_path);
         Storage::disk('public')->assertMissing($slide->image_path);
+    }
+
+    public function test_barcode_labels_require_an_admin_session(): void
+    {
+        $import = CatalogImport::create([
+            'name' => 'Published Catalog',
+            'pdf_path' => 'catalog-imports/published.pdf',
+            'status' => 'published',
+        ]);
+
+        $this->get(route('catalog-imports.barcodes', $import))
+            ->assertRedirect(route('login'));
     }
 
     public function test_catalog_builder_uses_managed_piece_fabrics_and_two_seasons(): void
@@ -424,6 +454,38 @@ class CatalogImportTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('products.0.sku');
+
+        $this->assertDatabaseCount('products', 0);
+    }
+
+    public function test_catalog_import_rejects_non_ascii_skus_with_a_barcode_error(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $import = CatalogImport::create([
+            'name' => 'Unsupported Barcode Characters',
+            'pdf_path' => 'catalog-imports/test.pdf',
+            'status' => 'uploaded',
+        ]);
+
+        $this->withSession(['admin_user_id' => $user->id])
+            ->postJson(route('catalog-imports.finalize', $import), [
+                'products' => [[
+                    'name' => 'Design with unsupported SKU',
+                    'sku' => 'DESIGN-💖',
+                    'retail_price' => 1000,
+                    'stock_quantity' => 1,
+                    'gender' => 'women',
+                    'images' => ['data:image/png;base64,'.base64_encode(str_repeat('a', 128))],
+                ]],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('products.0.sku')
+            ->assertJsonFragment([
+                'products.0.sku' => [
+                    'Each product SKU must use printable ASCII characters so its Code 128 barcode can be printed.',
+                ],
+            ]);
 
         $this->assertDatabaseCount('products', 0);
     }

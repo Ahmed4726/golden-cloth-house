@@ -493,6 +493,7 @@
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold" for="catalog-sku-${index}">SKU</label>
                                     <input class="form-control" id="catalog-sku-${index}" data-sku="${index}" maxlength="20" required value="${escapeHtml(product.sku)}">
+                                    <div class="form-text">Use printable standard characters; this SKU will be encoded as a Code 128 barcode.</div>
                                 </div>
                                 <div class="d-grid mb-3">
                                     <button type="button" class="btn btn-outline-dark" data-open-picker="${index}">
@@ -889,6 +890,10 @@
                 const invalidSku = products.find((product) => !product.sku.trim());
                 if (invalidSku) {
                     builderStatus.innerHTML = '<span class="text-danger">Every design needs an SKU.</span>';
+                    return;
+                }
+                if (products.some((product) => !/^[\x20-\x7E]+$/.test(product.sku.trim()))) {
+                    builderStatus.innerHTML = '<span class="text-danger">Every SKU must use printable ASCII characters so its Code 128 barcode can be printed.</span>';
                     return;
                 }
                 const skuValues = products.map((product) => product.sku.trim().toLowerCase());

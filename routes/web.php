@@ -88,6 +88,7 @@ Route::middleware('admin.session')->prefix('admin')->group(function () {
     Route::patch('/settings', [StoreSettingController::class, 'update'])->name('settings.update');
 
     Route::post('/products/bulk-sale', [ProductController::class, 'updateBulkSale'])->name('products.bulk-sale.update');
+    Route::get('/products/{product}/barcode', [ProductController::class, 'barcode'])->name('products.barcode');
     Route::resource('/products', ProductController::class)->except(['show']);
     Route::delete('/products/{product}/images', [ProductController::class, 'removeImage'])->name('products.images.remove');
     Route::resource('/categories', CategoryController::class)->except(['show']);
@@ -100,6 +101,7 @@ Route::middleware('admin.session')->prefix('admin')->group(function () {
     Route::get('/catalog-imports/create', [CatalogImportController::class, 'create'])->name('catalog-imports.create');
     Route::post('/catalog-imports', [CatalogImportController::class, 'store'])->name('catalog-imports.store');
     Route::get('/catalog-imports/{catalogImport}/review', [CatalogImportController::class, 'review'])->name('catalog-imports.review');
+    Route::get('/catalog-imports/{catalogImport}/barcodes', [CatalogImportController::class, 'barcodes'])->name('catalog-imports.barcodes');
     Route::post('/catalog-imports/{catalogImport}/publish', [CatalogImportController::class, 'publish'])->name('catalog-imports.publish');
     Route::get('/catalog-imports/{catalogImport}/pdf', [CatalogImportController::class, 'pdf'])->name('catalog-imports.pdf');
     Route::get('/catalog-imports/{catalogImport}/builder', [CatalogImportController::class, 'builder'])->name('catalog-imports.builder');

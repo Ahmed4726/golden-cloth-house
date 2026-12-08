@@ -158,14 +158,27 @@
                             </td>
                             <td>{{ count($product->images()) }}</td>
                             <td><span class="badge {{ $product->active ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $product->active ? 'Active' : 'Hidden' }}</span></td>
-                            <td>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <a class="btn btn-sm btn-outline-success" href="{{ route('products.sales.create', $product) }}">Record sale</a>
-                                    <a class="btn btn-sm btn-outline-dark" href="{{ route('products.edit', $product) }}">Edit</a>
-                                    <form method="POST" action="{{ route('products.destroy', $product) }}">
+                            <td class="text-nowrap">
+                                <div class="d-flex flex-nowrap align-items-center gap-1">
+                                    <a class="btn btn-sm btn-outline-success px-2" href="{{ route('products.sales.create', $product) }}" title="Record sale" aria-label="Record sale for {{ $product->name }}">
+                                        <i class="fa-solid fa-cash-register" aria-hidden="true"></i>
+                                        <span class="visually-hidden">Record sale</span>
+                                    </a>
+                                    <a class="btn btn-sm btn-outline-dark px-2" href="{{ route('products.barcode', $product) }}" title="View / print barcode" aria-label="View / print barcode for {{ $product->name }}">
+                                        <i class="fa-solid fa-barcode" aria-hidden="true"></i>
+                                        <span class="visually-hidden">Barcode / print</span>
+                                    </a>
+                                    <a class="btn btn-sm btn-outline-dark px-2" href="{{ route('products.edit', $product) }}" title="Edit product" aria-label="Edit {{ $product->name }}">
+                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                        <span class="visually-hidden">Edit</span>
+                                    </a>
+                                    <form class="m-0" method="POST" action="{{ route('products.destroy', $product) }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                                        <button class="btn btn-sm btn-outline-danger px-2" type="submit" title="Delete product" aria-label="Delete {{ $product->name }}">
+                                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                                            <span class="visually-hidden">Delete</span>
+                                        </button>
                                     </form>
                                 </div>
                             </td>

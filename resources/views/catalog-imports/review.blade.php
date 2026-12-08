@@ -23,6 +23,9 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-outline-dark" href="{{ route('catalog-imports.index') }}">Back to catalogs</a>
+                @if ($catalogImport->status === 'published')
+                    <a class="btn btn-outline-dark" href="{{ route('catalog-imports.barcodes', $catalogImport) }}">Print product barcodes</a>
+                @endif
                 @if ($catalogImport->status === 'completed' && $hasUnpublishedItems)
                     <form method="POST" action="{{ route('catalog-imports.publish', $catalogImport) }}" onsubmit="return confirm('Publish all products, the generated brand, and homepage slide?');">
                         @csrf
@@ -105,7 +108,12 @@
                             <p class="text-secondary small mb-0">{{ $product->design_code }}{{ $product->fabric ? ' · '.$product->fabric : '' }}</p>
                         </div>
                         <div class="card-footer bg-white border-0 pt-0">
-                            <a class="btn btn-sm btn-outline-dark" href="{{ route('products.edit', $product) }}">Review / edit product</a>
+                            <div class="d-flex flex-wrap gap-2">
+                                @if ($catalogImport->status === 'published')
+                                    <a class="btn btn-sm btn-outline-dark" href="{{ route('products.barcode', $product) }}">View / print barcode</a>
+                                @endif
+                                <a class="btn btn-sm btn-outline-dark" href="{{ route('products.edit', $product) }}">Review / edit product</a>
+                            </div>
                         </div>
                     </article>
                 </div>
