@@ -42,7 +42,7 @@ class ProductController extends Controller
                 ->orderByDesc('featured')
                 ->orderBy('sort_order')
                 ->latest()
-                ->paginate(20)
+                ->paginate(10)
                 ->withQueryString(),
             'categories' => Category::orderBy('name')->get(),
             'brands' => Brand::orderBy('name')->get(),
