@@ -23,6 +23,7 @@ class ProductBarcodeScannerTest extends TestCase
             ->assertOk()
             ->assertViewIs('products.scanner')
             ->assertSee('Start camera')
+            ->assertSee('locally bundled Code 128 decoder')
             ->assertSee('Scan with a scanner or enter SKU')
             ->assertSee('Each label identifies a product SKU');
     }
