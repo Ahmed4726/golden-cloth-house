@@ -3,7 +3,10 @@
 @section('content')
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
         <div><h1 class="h2 fw-bold mb-1">Product Catalogue</h1><div class="text-secondary">Products power your website and social posts.</div></div>
-        <a class="btn btn-dark" href="{{ route('products.create') }}"><i class="fa-solid fa-plus me-1"></i>Add Product</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-success" href="{{ route('barcode-scanner.index') }}"><i class="fa-solid fa-camera me-1"></i>Scan barcodes</a>
+            <a class="btn btn-dark" href="{{ route('products.create') }}"><i class="fa-solid fa-plus me-1"></i>Add Product</a>
+        </div>
     </div>
 
     <form class="card border-0 shadow-sm mb-4" method="GET" action="{{ route('products.index') }}">

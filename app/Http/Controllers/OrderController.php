@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Services\CustomerResolver;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +51,7 @@ class OrderController extends Controller
         return view('orders.create-sale', compact('product'));
     }
 
-    public function storeSale(Request $request, Product $product, CustomerResolver $customers): RedirectResponse
+    public function storeSale(Request $request, Product $product, CustomerResolver $customers): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
             'quantity' => ['required', 'integer', 'min:1'],
@@ -118,9 +120,72 @@ class OrderController extends Controller
             return $order;
         });
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Sale recorded and stock updated.',
+                'order_number' => $order->order_number,
+                'stock_quantity' => $product->fresh()->stock_quantity,
+            ], 201);
+        }
+
         return redirect()
             ->route('orders.show', $order)
             ->with('success', 'In-store sale recorded and stock updated.');
+    }
+
+    public function returnSale(Request $request, OrderItem $orderItem): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+        ]);
+
+        $return = DB::transaction(function () use ($data, $orderItem): array {
+            $item = OrderItem::query()
+                ->whereKey($orderItem->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $order = Order::query()
+                ->whereKey($item->order_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $product = Product::query()
+                ->whereKey($item->product_id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $product || $order->status !== 'delivered') {
+                throw ValidationException::withMessages([
+                    'quantity' => 'Only items from delivered orders can be returned.',
+                ]);
+            }
+
+            $quantity = (int) $data['quantity'];
+            $remainingQuantity = $item->quantity - $item->returned_quantity;
+
+            if ($quantity > $remainingQuantity) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'This sale does not have enough items left to return.',
+                ]);
+            }
+
+            $item->increment('returned_quantity', $quantity);
+            $product->increment('stock_quantity', $quantity);
+
+            return [
+                'order_number' => $order->order_number,
+                'remaining_quantity' => $remainingQuantity - $quantity,
+                'stock_quantity' => $product->stock_quantity,
+            ];
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Return recorded and stock updated.',
+                ...$return,
+            ]);
+        }
+
+        return back()->with('success', 'Return recorded and stock updated.');
     }
 
     public function storeBulkSale(Request $request): RedirectResponse
@@ -236,20 +301,22 @@ class OrderController extends Controller
             if ($previous !== 'cancelled' && $next === 'cancelled') {
                 foreach ($order->items()->with('product')->get() as $item) {
                     if ($item->product) {
-                        $item->product->increment('stock_quantity', $item->quantity);
+                        $item->product->increment('stock_quantity', $item->quantity - $item->returned_quantity);
                     }
                 }
             }
 
             if ($previous === 'cancelled' && $next !== 'cancelled') {
                 foreach ($order->items()->with('product')->get() as $item) {
-                    if (! $item->product || $item->product->stock_quantity < $item->quantity) {
+                    $remainingQuantity = $item->quantity - $item->returned_quantity;
+
+                    if (! $item->product || $item->product->stock_quantity < $remainingQuantity) {
                         abort(422, 'This order cannot be reopened because stock is insufficient.');
                     }
                 }
 
                 foreach ($order->items()->with('product')->get() as $item) {
-                    $item->product->decrement('stock_quantity', $item->quantity);
+                    $item->product->decrement('stock_quantity', $item->quantity - $item->returned_quantity);
                 }
             }
 

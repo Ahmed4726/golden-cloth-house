@@ -14,6 +14,7 @@ use App\Http\Controllers\HomepageSlideController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderTrackingController;
+use App\Http\Controllers\ProductBarcodeScannerController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SocialConnectionController;
 use App\Http\Controllers\SocialPostController;
@@ -88,6 +89,8 @@ Route::middleware('admin.session')->prefix('admin')->group(function () {
     Route::patch('/settings', [StoreSettingController::class, 'update'])->name('settings.update');
 
     Route::post('/products/bulk-sale', [ProductController::class, 'updateBulkSale'])->name('products.bulk-sale.update');
+    Route::get('/barcode-scanner', [ProductBarcodeScannerController::class, 'index'])->name('barcode-scanner.index');
+    Route::get('/barcode-scanner/products', [ProductBarcodeScannerController::class, 'lookup'])->name('barcode-scanner.lookup');
     Route::get('/products/{product}/barcode', [ProductController::class, 'barcode'])->name('products.barcode');
     Route::resource('/products', ProductController::class)->except(['show']);
     Route::delete('/products/{product}/images', [ProductController::class, 'removeImage'])->name('products.images.remove');
@@ -112,6 +115,7 @@ Route::middleware('admin.session')->prefix('admin')->group(function () {
     Route::post('/orders/bulk-sales', [OrderController::class, 'storeBulkSale'])->name('orders.bulk-sales.store');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::patch('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+    Route::post('/order-items/{orderItem}/return', [OrderController::class, 'returnSale'])->name('order-items.return');
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
     Route::get('/products/{product}/sale', [OrderController::class, 'createSale'])->name('products.sales.create');

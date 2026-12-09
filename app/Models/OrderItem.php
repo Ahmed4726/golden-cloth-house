@@ -13,6 +13,7 @@ class OrderItem extends Model
         'product_name',
         'sku',
         'quantity',
+        'returned_quantity',
         'unit_price',
         'line_total',
         'image_url',
@@ -23,6 +24,7 @@ class OrderItem extends Model
         return [
             'unit_price' => 'decimal:2',
             'line_total' => 'decimal:2',
+            'returned_quantity' => 'integer',
         ];
     }
 
