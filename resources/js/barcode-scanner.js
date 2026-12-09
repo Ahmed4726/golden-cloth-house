@@ -174,7 +174,7 @@ export function initializeBarcodeScanner() {
             const returnCard = element('div', 'rounded border p-3');
             returnCard.append(
                 element('h3', 'h6 fw-bold', 'Record a return'),
-                element('p', 'small text-secondary', 'Choose the sale being returned. Each record shows how many units remain eligible.')
+                element('p', 'small text-secondary', 'Tap the matching sale to return one item and add it back to stock.')
             );
 
             data.returnable_sales.forEach((sale) => {
@@ -184,25 +184,14 @@ export function initializeBarcodeScanner() {
                     element('div', 'small text-secondary mb-2', `Sold ${sale.sold_at} · ${sale.remaining_quantity} unit(s) eligible`)
                 );
 
-                const returnForm = element('form', 'd-flex flex-column flex-sm-row gap-2');
-                const quantity = element('input', 'form-control');
-                quantity.type = 'number';
-                quantity.name = 'quantity';
-                quantity.min = '1';
-                quantity.max = String(sale.remaining_quantity);
-                quantity.value = '1';
-                quantity.setAttribute('aria-label', `Quantity to return from order ${sale.order_number}`);
-
-                const returnButton = element('button', 'btn btn-outline-danger flex-grow-1', 'Record return');
-                returnButton.type = 'submit';
-                returnForm.append(quantity, returnButton);
-                returnForm.addEventListener('submit', (event) => {
-                    event.preventDefault();
+                const returnButton = element('button', 'btn btn-outline-danger w-100', 'Return one item to stock');
+                returnButton.type = 'button';
+                returnButton.addEventListener('click', () => {
                     postAction(returnButton, `${scanner.dataset.orderItemsBase}/${sale.order_item_id}/return`, {
-                        quantity: Number(quantity.value),
+                        quantity: 1,
                     });
                 });
-                saleRow.append(returnForm);
+                saleRow.append(returnButton);
                 returnCard.append(saleRow);
             });
 
