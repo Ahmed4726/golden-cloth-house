@@ -160,7 +160,8 @@ class OrderController extends Controller
             }
 
             $quantity = (int) $data['quantity'];
-            $remainingQuantity = $item->quantity - $item->returned_quantity;
+            $returnedQuantity = (int) ($item->returned_quantity ?? 0);
+            $remainingQuantity = $item->quantity - $returnedQuantity;
 
             if ($quantity > $remainingQuantity) {
                 throw ValidationException::withMessages([
@@ -168,7 +169,8 @@ class OrderController extends Controller
                 ]);
             }
 
-            $item->increment('returned_quantity', $quantity);
+            $item->returned_quantity = $returnedQuantity + $quantity;
+            $item->save();
             $product->increment('stock_quantity', $quantity);
 
             return [

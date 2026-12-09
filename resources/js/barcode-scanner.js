@@ -135,6 +135,10 @@ export function initializeBarcodeScanner() {
             historyCard.append(element('p', 'small text-secondary mb-0', 'No delivered sales recorded for this product yet.'));
         } else {
             data.sales_history.forEach((sale) => {
+                const returnedQuantity = Number(sale.returned_quantity ?? 0);
+                const remainingQuantity = Number(
+                    sale.remaining_quantity ?? Math.max(0, sale.quantity - returnedQuantity)
+                );
                 const saleRow = element('div', 'border-top pt-3 mt-3');
                 saleRow.append(
                     element('div', 'fw-semibold', `Order ${sale.order_number}`),
@@ -142,9 +146,9 @@ export function initializeBarcodeScanner() {
                     element(
                         'div',
                         'small text-secondary',
-                        sale.remaining_quantity > 0
-                            ? `${sale.returned_quantity} returned · ${sale.remaining_quantity} eligible to return`
-                            : `${sale.returned_quantity} returned · No units left to return`
+                        remainingQuantity > 0
+                            ? `${returnedQuantity} returned · ${remainingQuantity} eligible to return`
+                            : `${returnedQuantity} returned · No units left to return`
                     )
                 );
                 historyCard.append(saleRow);

@@ -22,34 +22,50 @@ class ProductBarcodeScannerController extends Controller
         ]);
         $product = Product::query()->where('sku', $validated['sku'])->firstOrFail();
         $image = $product->images()[0] ?? null;
-        $salesHistory = $product->orderItems()
+        $recentSales = $product->orderItems()
             ->whereHas('order', fn ($query) => $query->where('status', 'delivered'))
             ->with('order:id,order_number,created_at')
             ->orderByDesc('id')
             ->limit(20)
-            ->get()
-            ->map(fn (OrderItem $item): array => [
-                'order_item_id' => $item->id,
-                'order_number' => $item->order->order_number,
-                'sold_at' => $item->created_at?->format('d M Y'),
-                'quantity' => $item->quantity,
-                'returned_quantity' => $item->returned_quantity,
-                'remaining_quantity' => $item->quantity - $item->returned_quantity,
-            ])
+            ->get();
+        $returnableItems = $product->orderItems()
+            ->whereHas('order', fn ($query) => $query->where('status', 'delivered'))
+            ->whereRaw('COALESCE(returned_quantity, 0) < quantity')
+            ->with('order:id,order_number,created_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+        $salesHistory = $recentSales
+            ->concat($returnableItems)
+            ->unique('id')
+            ->sortByDesc('id')
+            ->values()
+            ->map(function (OrderItem $item): array {
+                $quantity = (int) $item->quantity;
+                $returnedQuantity = max(0, (int) ($item->returned_quantity ?? 0));
+
+                return [
+                    'order_item_id' => $item->id,
+                    'order_number' => $item->order->order_number,
+                    'sold_at' => $item->created_at?->format('d M Y'),
+                    'quantity' => $quantity,
+                    'returned_quantity' => $returnedQuantity,
+                    'remaining_quantity' => max(0, $quantity - $returnedQuantity),
+                ];
+            })
             ->values();
-        $returnableSales = $product->orderItems()
-            ->whereHas('order', fn ($query) => $query->where('status', 'delivered'))
-            ->whereColumn('returned_quantity', '<', 'quantity')
-            ->with('order:id,order_number,created_at')
-            ->orderByDesc('id')
-            ->limit(20)
-            ->get()
-            ->map(fn (OrderItem $item): array => [
-                'order_item_id' => $item->id,
-                'order_number' => $item->order->order_number,
-                'sold_at' => $item->created_at?->format('d M Y'),
-                'remaining_quantity' => $item->quantity - $item->returned_quantity,
-            ])
+        $returnableSales = $returnableItems
+            ->map(function (OrderItem $item): array {
+                $quantity = (int) $item->quantity;
+                $returnedQuantity = max(0, (int) ($item->returned_quantity ?? 0));
+
+                return [
+                    'order_item_id' => $item->id,
+                    'order_number' => $item->order->order_number,
+                    'sold_at' => $item->created_at?->format('d M Y'),
+                    'remaining_quantity' => max(0, $quantity - $returnedQuantity),
+                ];
+            })
             ->values();
 
         return response()->json([

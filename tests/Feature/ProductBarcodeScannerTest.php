@@ -53,6 +53,26 @@ class ProductBarcodeScannerTest extends TestCase
             ->assertJsonPath('returnable_sales.0.remaining_quantity', 2);
     }
 
+    public function test_scan_lookup_includes_older_returnable_sales_in_history(): void
+    {
+        $admin = User::factory()->create();
+        $product = $this->createProduct('Long-history Suit', 'LONG-HISTORY-01', 0);
+        $returnableSale = $this->createDeliveredSale($product, 1);
+
+        for ($sale = 0; $sale < 20; $sale++) {
+            $this->createDeliveredSale($product, 1, 1);
+        }
+
+        $this->withSession(['admin_user_id' => $admin->id])
+            ->getJson(route('barcode-scanner.lookup', ['sku' => $product->sku]))
+            ->assertOk()
+            ->assertJsonCount(21, 'sales_history')
+            ->assertJsonPath('sales_history.20.order_item_id', $returnableSale->id)
+            ->assertJsonPath('sales_history.20.returned_quantity', 0)
+            ->assertJsonPath('sales_history.20.remaining_quantity', 1)
+            ->assertJsonPath('returnable_sales.0.order_item_id', $returnableSale->id);
+    }
+
     public function test_scan_lookup_returns_not_found_for_an_unknown_sku(): void
     {
         $admin = User::factory()->create();
