@@ -18,3 +18,5 @@ if (document.getElementById('barcode-scanner')) {
             console.error(error);
         });
 }
+
+
