@@ -170,13 +170,12 @@ export function initializeBarcodeScanner() {
             actions.append(saleCard);
         }
 
-        const returnCard = element('div', 'rounded border p-3');
-        returnCard.append(element('h3', 'h6 fw-bold', 'Record a return'));
-
-        if (data.returnable_sales.length === 0) {
-            returnCard.append(element('p', 'small text-secondary mb-0', 'No unreturned items from delivered sales were found for this SKU.'));
-        } else {
-            returnCard.append(element('p', 'small text-secondary', 'Choose the sale being returned. Each record shows how many units remain eligible.'));
+        if (data.returnable_sales.length > 0) {
+            const returnCard = element('div', 'rounded border p-3');
+            returnCard.append(
+                element('h3', 'h6 fw-bold', 'Record a return'),
+                element('p', 'small text-secondary', 'Choose the sale being returned. Each record shows how many units remain eligible.')
+            );
 
             data.returnable_sales.forEach((sale) => {
                 const saleRow = element('div', 'border-top pt-3 mt-3');
@@ -206,10 +205,14 @@ export function initializeBarcodeScanner() {
                 saleRow.append(returnForm);
                 returnCard.append(saleRow);
             });
+
+            actions.append(returnCard);
         }
 
-        actions.append(returnCard);
-        container.append(actions);
+        if (actions.childElementCount > 0) {
+            container.append(actions);
+        }
+
         result.replaceChildren(container);
     };
 
