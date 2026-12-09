@@ -122,10 +122,36 @@ export function initializeBarcodeScanner() {
                 `badge ${product.stock_quantity > 0 ? 'text-bg-success' : 'text-bg-secondary'}`,
                 product.stock_quantity > 0 ? `In stock: ${product.stock_quantity}` : 'Sold out'
             ),
+            element('div', 'small text-secondary mt-2', `Product added: ${product.created_at}`),
             element('div', 'mt-2 fw-semibold', `${product.currency} ${Number(product.price).toLocaleString()}`)
         );
         details.append(summary);
         container.append(details);
+
+        const historyCard = element('div', 'rounded border p-3');
+        historyCard.append(element('h3', 'h6 fw-bold', 'Sales history'));
+
+        if (data.sales_history.length === 0) {
+            historyCard.append(element('p', 'small text-secondary mb-0', 'No delivered sales recorded for this product yet.'));
+        } else {
+            data.sales_history.forEach((sale) => {
+                const saleRow = element('div', 'border-top pt-3 mt-3');
+                saleRow.append(
+                    element('div', 'fw-semibold', `Order ${sale.order_number}`),
+                    element('div', 'small text-secondary', `Sold: ${sale.sold_at} · ${sale.quantity} unit(s)`),
+                    element(
+                        'div',
+                        'small text-secondary',
+                        sale.remaining_quantity > 0
+                            ? `${sale.returned_quantity} returned · ${sale.remaining_quantity} eligible to return`
+                            : `${sale.returned_quantity} returned · No units left to return`
+                    )
+                );
+                historyCard.append(saleRow);
+            });
+        }
+
+        container.append(historyCard);
 
         const actions = element('div', 'd-grid gap-3');
 

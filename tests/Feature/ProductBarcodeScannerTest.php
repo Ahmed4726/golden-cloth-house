@@ -82,6 +82,37 @@ class ProductBarcodeScannerTest extends TestCase
         ]);
     }
 
+    public function test_scanning_again_after_a_sale_shows_the_return_option_and_both_dates(): void
+    {
+        $admin = User::factory()->create();
+        $product = $this->createProduct('Returned Suit', 'RETURN-SUIT-02', 1);
+
+        $this->withSession(['admin_user_id' => $admin->id])
+            ->postJson(route('products.sales.store', $product), ['quantity' => 1])
+            ->assertCreated();
+
+        $sale = OrderItem::query()->where('product_id', $product->id)->firstOrFail();
+        $this->getJson(route('barcode-scanner.lookup', ['sku' => $product->sku]))
+            ->assertOk()
+            ->assertJsonPath('returnable_sales.0.order_item_id', $sale->id)
+            ->assertJsonPath('returnable_sales.0.sold_at', $sale->created_at->format('d M Y'))
+            ->assertJsonPath('returnable_sales.0.remaining_quantity', 1)
+            ->assertJsonPath('product.created_at', $product->created_at->format('d M Y'))
+            ->assertJsonPath('sales_history.0.order_item_id', $sale->id)
+            ->assertJsonPath('sales_history.0.quantity', 1);
+
+        $this->postJson(route('order-items.return', $sale), ['quantity' => 1])
+            ->assertOk()
+            ->assertJsonPath('remaining_quantity', 0);
+
+        $this->assertSame(1, $product->fresh()->stock_quantity);
+
+        $this->getJson(route('barcode-scanner.lookup', ['sku' => $product->sku]))
+            ->assertOk()
+            ->assertJsonCount(0, 'returnable_sales')
+            ->assertJsonPath('sales_history.0.returned_quantity', 1);
+    }
+
     public function test_admin_can_return_a_sold_item_once_and_restore_stock(): void
     {
         $admin = User::factory()->create();
