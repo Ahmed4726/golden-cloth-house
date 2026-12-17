@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\NewOrderReceivedMail;
 use App\Mail\OrderPlacedMail;
 use App\Models\Coupon;
 use App\Models\Customer;
@@ -19,6 +20,7 @@ class CouponCheckoutTest extends TestCase
     public function test_percentage_coupon_is_saved_on_the_order_and_counted_once(): void
     {
         Mail::fake();
+        config(['store.contact_email' => 'admin@example.com']);
         $product = $this->createProduct();
         $coupon = Coupon::factory()->create([
             'code' => 'SAVE10',
@@ -49,7 +51,52 @@ class CouponCheckoutTest extends TestCase
         $this->assertSame($coupon->id, $order->coupon_id);
         $this->assertDatabaseHas('coupons', ['id' => $coupon->id, 'usage_count' => 1]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 0]);
-        Mail::assertQueued(OrderPlacedMail::class);
+        Mail::assertQueued(OrderPlacedMail::class, fn (OrderPlacedMail $mail): bool => $mail->hasTo('customer@example.com'));
+        Mail::assertQueued(NewOrderReceivedMail::class, fn (NewOrderReceivedMail $mail): bool => $mail->hasTo('admin@example.com'));
+    }
+
+    public function test_admin_receives_new_order_email_when_customer_did_not_provide_email(): void
+    {
+        Mail::fake();
+        config(['store.contact_email' => 'admin@example.com']);
+        $product = $this->createProduct();
+        $this->post(route('cart.add', $product), ['quantity' => 1]);
+
+        $this->post(route('checkout.store'), [
+            'customer_name' => 'Test Customer',
+            'customer_phone' => '03001234567',
+            'shipping_address' => '1 Main Road',
+            'shipping_city' => 'Gujrat',
+        ])->assertRedirect();
+
+        Mail::assertQueued(NewOrderReceivedMail::class, fn (NewOrderReceivedMail $mail): bool => $mail->hasTo('admin@example.com'));
+        Mail::assertNotQueued(OrderPlacedMail::class);
+    }
+
+    public function test_order_email_templates_include_order_and_admin_details(): void
+    {
+        Mail::fake();
+        $product = $this->createProduct();
+        $this->post(route('cart.add', $product), ['quantity' => 1]);
+        $this->post(route('checkout.store'), [
+            'customer_name' => 'Test Customer',
+            'customer_phone' => '03001234567',
+            'customer_email' => 'customer@example.com',
+            'shipping_address' => '1 Main Road',
+            'shipping_city' => 'Gujrat',
+        ])->assertRedirect();
+
+        $order = Order::with('items')->firstOrFail();
+        $customerMail = new OrderPlacedMail($order);
+        $adminMail = new NewOrderReceivedMail($order);
+
+        $customerMail->assertHasSubject('Order '.$order->order_number.' received - '.config('store.name'));
+        $customerMail->assertSeeInHtml($order->order_number);
+        $customerMail->assertSeeInHtml('Pay on delivery');
+        $adminMail->assertHasSubject('New order '.$order->order_number.' received - '.config('store.name'));
+        $adminMail->assertSeeInHtml('New order received');
+        $adminMail->assertSeeInHtml('Test Product');
+        $adminMail->assertSeeInHtml('View order in admin');
     }
 
     public function test_fixed_coupon_discount_cannot_exceed_the_subtotal(): void

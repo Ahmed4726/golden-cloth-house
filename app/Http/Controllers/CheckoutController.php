@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\NewOrderReceivedMail;
 use App\Mail\OrderPlacedMail;
 use App\Models\Coupon;
 use App\Models\Order;
@@ -191,6 +192,12 @@ class CheckoutController extends Controller
 
         if ($order->customer_email) {
             Mail::to($order->customer_email)->queue(new OrderPlacedMail($order));
+        }
+
+        $adminEmail = config('store.contact_email');
+
+        if ($adminEmail) {
+            Mail::to($adminEmail)->queue(new NewOrderReceivedMail($order));
         }
 
         return redirect()->route('checkout.success', ['order' => $order->order_number]);

@@ -8,7 +8,7 @@ return [
     'cod_enabled' => (bool) env('STORE_COD_ENABLED', true),
     'contact_phone' => env('STORE_CONTACT_PHONE', ''),
     'whatsapp' => env('STORE_WHATSAPP', ''),
-    'contact_email' => env('STORE_CONTACT_EMAIL', ''),
+    'contact_email' => env('STORE_CONTACT_EMAIL', 'ma7985067@gmail.com'),
     'address' => env('STORE_ADDRESS') ?: 'Amin Market, Madina Bazar, Sargodha Road, Gujrat, Pakistan',
     'facebook' => env('STORE_FACEBOOK', ''),
     'instagram' => env('STORE_INSTAGRAM', ''),
