@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 
 class MarkProductSocialPostsSoldOut
 {
+    private const SOLD_OUT_CAPTION_MARKER = '#sold 🧾🏷️SOLD OUT🏷️🧾';
+
     public function __construct(private SoldOutSocialPostUpdater $updater) {}
 
     public function handle(ProductSoldOut $event): void
@@ -24,7 +26,7 @@ class MarkProductSocialPostsSoldOut
         foreach ($product->socialPosts as $post) {
             $post->update([
                 'title' => $this->appendSoldOutMarker($post->title, ' - ', 255),
-                'caption' => $this->appendSoldOutMarker($post->caption, "\n\n"),
+                'caption' => $this->prependSoldOutCaptionMarker($post->caption),
             ]);
 
             foreach ($post->publications as $publication) {
@@ -54,5 +56,20 @@ class MarkProductSocialPostsSoldOut
         }
 
         return $value.$separator.'SOLD OUT';
+    }
+
+    private function prependSoldOutCaptionMarker(?string $value): string
+    {
+        $caption = trim((string) $value);
+        $caption = preg_replace('/(?:^|\R)\s*SOLD OUT\s*$/iu', '', $caption) ?? $caption;
+        $caption = trim($caption);
+
+        if (str_starts_with($caption, self::SOLD_OUT_CAPTION_MARKER)) {
+            return $caption;
+        }
+
+        return $caption === ''
+            ? self::SOLD_OUT_CAPTION_MARKER
+            : self::SOLD_OUT_CAPTION_MARKER."\n\n".$caption;
     }
 }

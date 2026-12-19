@@ -26,7 +26,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $post = SocialPost::create([
             'product_id' => $product->id,
             'title' => 'Summer Set launch',
-            'caption' => 'Light cotton collection',
+            'caption' => "Light cotton collection\n\nSOLD OUT",
             'status' => 'published',
         ]);
         $unrelatedPost = SocialPost::create([
@@ -40,7 +40,7 @@ class ProductSoldOutSocialPostTest extends TestCase
 
         $this->assertSame(0, $product->fresh()->stock_quantity);
         $this->assertSame('Summer Set launch - SOLD OUT', $post->fresh()->title);
-        $this->assertSame("Light cotton collection\n\nSOLD OUT", $post->fresh()->caption);
+        $this->assertSame("#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection", $post->fresh()->caption);
         $this->assertSame('Winter Set launch', $unrelatedPost->fresh()->title);
         $this->assertSame('Warm wool collection', $unrelatedPost->fresh()->caption);
         $this->assertSame(1, substr_count($post->fresh()->title, 'SOLD OUT'));
@@ -87,7 +87,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $connection = $this->createConnection(SocialProvider::Facebook);
         $post = SocialPost::create([
             'title' => 'Summer Set - SOLD OUT',
-            'caption' => "Light cotton collection\n\nSOLD OUT",
+            'caption' => "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection",
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::Facebook, 'facebook-post-2');
 
@@ -96,7 +96,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $this->assertNull($publication->fresh()->error);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://graph.facebook.com/facebook-post-2'
-            && $request['message'] === "Light cotton collection\n\nSOLD OUT"
+            && $request['message'] === "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection"
             && $request['access_token'] === 'test-token');
     }
 
@@ -117,7 +117,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $longTitle = str_repeat('Summer collection ', 8);
         $post = SocialPost::create([
             'title' => $longTitle,
-            'caption' => "Light cotton collection\n\nSOLD OUT",
+            'caption' => "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection",
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::YouTube, 'youtube-video-1');
 
@@ -128,14 +128,14 @@ class ProductSoldOutSocialPostTest extends TestCase
             && $request->url() === 'https://www.googleapis.com/youtube/v3/videos?part=snippet'
             && mb_strlen($request['snippet']['title']) === 100
             && str_ends_with($request['snippet']['title'], 'SOLD OUT')
-            && $request['snippet']['description'] === "Light cotton collection\n\nSOLD OUT"
+            && $request['snippet']['description'] === "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection"
             && $request['snippet']['categoryId'] === '22');
     }
 
     public function test_instagram_caption_update_is_attempted_and_verified(): void
     {
         Http::preventStrayRequests();
-        $caption = "Light cotton collection\n\nSOLD OUT";
+        $caption = "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection";
         Http::fake([
             'https://graph.facebook.com/instagram-media-1*' => Http::sequence()
                 ->push(['success' => true])
@@ -174,7 +174,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $connection = $this->createConnection(SocialProvider::Instagram);
         $post = SocialPost::create([
             'title' => 'Summer Set - SOLD OUT',
-            'caption' => "Light cotton collection\n\nSOLD OUT",
+            'caption' => "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection",
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
 
@@ -183,7 +183,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         $this->assertStringContainsString('Instagram post update failed', $publication->fresh()->error);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://graph.facebook.com/instagram-media-1'
-            && $request['caption'] === "Light cotton collection\n\nSOLD OUT");
+            && $request['caption'] === "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection");
     }
 
     private function createProduct(string $name, int $stock): Product
