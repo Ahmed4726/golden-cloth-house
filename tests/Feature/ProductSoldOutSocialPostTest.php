@@ -4,13 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\SocialProvider;
 use App\Events\ProductSoldOut;
-use App\Jobs\UpdateSoldOutSocialPublication;
 use App\Listeners\MarkProductSocialPostsSoldOut;
 use App\Models\Product;
 use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use App\Models\SocialPostPublication;
-use App\Services\Social\PublisherManager;
+use App\Services\Social\SoldOutSocialPostUpdater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -92,7 +91,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::Facebook, 'facebook-post-2');
 
-        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+        app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
         $this->assertNull($publication->fresh()->error);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
@@ -122,7 +121,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::YouTube, 'youtube-video-1');
 
-        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+        app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
         $this->assertNull($publication->fresh()->error);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
@@ -144,7 +143,7 @@ class ProductSoldOutSocialPostTest extends TestCase
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
 
-        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+        app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
         $this->assertSame(
             'Instagram Graph API does not expose caption editing for published media.',

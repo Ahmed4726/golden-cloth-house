@@ -3,11 +3,14 @@
 namespace App\Listeners;
 
 use App\Events\ProductSoldOut;
-use App\Jobs\UpdateSoldOutSocialPublication;
 use App\Models\Product;
+use App\Services\Social\SoldOutSocialPostUpdater;
+use Illuminate\Support\Facades\DB;
 
 class MarkProductSocialPostsSoldOut
 {
+    public function __construct(private SoldOutSocialPostUpdater $updater) {}
+
     public function handle(ProductSoldOut $event): void
     {
         $product = Product::query()
@@ -26,7 +29,9 @@ class MarkProductSocialPostsSoldOut
 
             foreach ($post->publications as $publication) {
                 if ($publication->status === 'published' && $publication->external_id) {
-                    UpdateSoldOutSocialPublication::dispatch($publication->id)->afterCommit();
+                    $publicationId = $publication->id;
+
+                    DB::afterCommit(fn () => $this->updater->updateForSoldOut($publicationId));
                 }
             }
         }
