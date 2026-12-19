@@ -132,9 +132,44 @@ class ProductSoldOutSocialPostTest extends TestCase
             && $request['snippet']['categoryId'] === '22');
     }
 
-    public function test_instagram_publication_records_when_remote_caption_editing_is_unsupported(): void
+    public function test_instagram_caption_update_is_attempted_and_verified(): void
     {
         Http::preventStrayRequests();
+        $caption = "Light cotton collection\n\nSOLD OUT";
+        Http::fake([
+            'https://graph.facebook.com/instagram-media-1*' => Http::sequence()
+                ->push(['success' => true])
+                ->push(['caption' => $caption]),
+        ]);
+
+        $connection = $this->createConnection(SocialProvider::Instagram);
+        $post = SocialPost::create([
+            'title' => 'Summer Set - SOLD OUT',
+            'caption' => $caption,
+        ]);
+        $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
+
+        app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
+
+        $this->assertNull($publication->fresh()->error);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://graph.facebook.com/instagram-media-1'
+            && $request['caption'] === $caption
+            && $request['access_token'] === 'test-token');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://graph.facebook.com/instagram-media-1?')
+            && str_contains($request->url(), 'fields=caption'));
+    }
+
+    public function test_instagram_api_rejection_is_recorded_after_attempting_caption_update(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.facebook.com/instagram-media-1' => Http::response([
+                'error' => ['message' => 'Unsupported post request.'],
+            ], 400),
+        ]);
 
         $connection = $this->createConnection(SocialProvider::Instagram);
         $post = SocialPost::create([
@@ -145,10 +180,10 @@ class ProductSoldOutSocialPostTest extends TestCase
 
         app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
-        $this->assertSame(
-            'Instagram Graph API does not expose caption editing for published media.',
-            $publication->fresh()->error
-        );
+        $this->assertStringContainsString('Instagram post update failed', $publication->fresh()->error);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://graph.facebook.com/instagram-media-1'
+            && $request['caption'] === "Light cotton collection\n\nSOLD OUT");
     }
 
     private function createProduct(string $name, int $stock): Product
