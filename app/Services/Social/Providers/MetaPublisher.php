@@ -27,14 +27,20 @@ class MetaPublisher implements SocialPublisher
         $base = rtrim(config('social.meta.graph_url'), '/');
 
         if ($connection->provider === SocialProvider::Instagram) {
+            $commentToken = $connection->instagram_user_access_token;
+
+            if (! $commentToken) {
+                throw new RuntimeException('Reconnect Instagram to grant the permission required to add SOLD OUT comments.');
+            }
+
+            if ($connection->tokenIsExpired()) {
+                throw new RuntimeException('Instagram comment access token expired. Reconnect Instagram to refresh it.');
+            }
+
             $existingCommentId = $publication->response['sold_out_comment_id'] ?? null;
 
             if (is_string($existingCommentId) && $existingCommentId !== '') {
-                return [
-                    'mode' => 'comment',
-                    'comment_id' => $existingCommentId,
-                    'pin_status' => 'manual_required',
-                ];
+                return ['mode' => 'comment', 'comment_id' => $existingCommentId];
             }
 
             $response = Http::connectTimeout(5)
@@ -42,7 +48,7 @@ class MetaPublisher implements SocialPublisher
                 ->asForm()
                 ->post("$base/$externalId/comments", [
                     'message' => self::INSTAGRAM_SOLD_OUT_COMMENT,
-                    'access_token' => $token,
+                    'access_token' => $commentToken,
                 ]);
 
             if ($response->failed()) {
@@ -55,11 +61,7 @@ class MetaPublisher implements SocialPublisher
                 throw new RuntimeException('Instagram comment creation returned no comment ID.');
             }
 
-            return [
-                'mode' => 'comment',
-                'comment_id' => $commentId,
-                'pin_status' => 'manual_required',
-            ];
+            return ['mode' => 'comment', 'comment_id' => $commentId];
         }
 
         $response = Http::connectTimeout(5)

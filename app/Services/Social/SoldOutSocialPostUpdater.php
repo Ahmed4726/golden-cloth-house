@@ -2,14 +2,40 @@
 
 namespace App\Services\Social;
 
+use App\Enums\SocialProvider;
 use App\Exceptions\UnsupportedSocialPostUpdate;
+use App\Models\SocialConnection;
 use App\Models\SocialPostPublication;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SoldOutSocialPostUpdater
 {
     public function __construct(private PublisherManager $publishers) {}
+
+    public function retrySoldOutInstagramPublicationsFor(SocialConnection $connection): void
+    {
+        if ($connection->provider !== SocialProvider::Instagram) {
+            return;
+        }
+
+        $publications = SocialPostPublication::query()
+            ->where('social_connection_id', $connection->id)
+            ->where('provider', SocialProvider::Instagram)
+            ->where('status', 'published')
+            ->whereNotNull('external_id')
+            ->whereHas('post.product', fn (Builder $query) => $query->where('stock_quantity', 0))
+            ->get(['id', 'response']);
+
+        foreach ($publications as $publication) {
+            if (! empty($publication->response['sold_out_comment_id'])) {
+                continue;
+            }
+
+            $this->updateForSoldOut($publication->id);
+        }
+    }
 
     public function updateForSoldOut(int $publicationId): void
     {
@@ -62,14 +88,8 @@ class SoldOutSocialPostUpdater
             $response['sold_out_comment_id'] = $result['comment_id'];
         }
 
-        if (isset($result['pin_status'])) {
-            $response['sold_out_comment_pin_status'] = $result['pin_status'];
-        }
-
         $publication->update([
-            'error' => $updateMode === 'comment'
-                ? 'Instagram comments cannot be pinned through the API; the SOLD OUT comment was posted and needs to be pinned manually in Instagram.'
-                : null,
+            'error' => null,
             'response' => $response,
         ]);
     }

@@ -161,4 +161,39 @@ class AdminListFilteringTest extends TestCase
             ->assertSee('Golden Facebook Page')
             ->assertDontSee('Golden Instagram');
     }
+
+    public function test_connected_instagram_account_can_be_reauthorized_without_removing_it(): void
+    {
+        $admin = User::factory()->create();
+        SocialConnection::create([
+            'provider' => SocialProvider::Instagram,
+            'name' => 'Golden Instagram',
+            'external_id' => 'instagram-account-1',
+            'access_token' => 'instagram-token',
+            'active' => true,
+            'status' => 'connected',
+        ]);
+
+        $this->withSession(['admin_user_id' => $admin->id])
+            ->get(route('connections.index'))
+            ->assertOk()
+            ->assertSee('Reconnect')
+            ->assertSee(route('social.oauth', 'instagram'));
+    }
+
+    public function test_instagram_reauthorization_requests_comment_permissions(): void
+    {
+        $admin = User::factory()->create();
+        config(['social.oauth.instagram.client_id' => 'meta-app-id']);
+
+        $response = $this->withSession(['admin_user_id' => $admin->id])
+            ->get(route('social.oauth', 'instagram'));
+
+        $query = [];
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+        $scopes = explode(' ', $query['scope']);
+
+        $this->assertContains('instagram_manage_comments', $scopes);
+        $this->assertContains('pages_read_engagement', $scopes);
+    }
 }

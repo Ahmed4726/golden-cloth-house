@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use App\Models\SocialPostPublication;
+use App\Models\User;
 use App\Services\Social\SoldOutSocialPostUpdater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -150,17 +151,13 @@ class ProductSoldOutSocialPostTest extends TestCase
         app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
         app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
-        $this->assertSame(
-            'Instagram comments cannot be pinned through the API; the SOLD OUT comment was posted and needs to be pinned manually in Instagram.',
-            $publication->fresh()->error
-        );
+        $this->assertNull($publication->fresh()->error);
         $this->assertSame('instagram-comment-1', $publication->fresh()->response['sold_out_comment_id']);
-        $this->assertSame('manual_required', $publication->fresh()->response['sold_out_comment_pin_status']);
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://graph.facebook.com/instagram-media-1/comments'
             && $request['message'] === $message
-            && $request['access_token'] === 'test-token');
+            && $request['access_token'] === 'test-user-token');
     }
 
     public function test_instagram_comment_permission_failure_is_recorded(): void
@@ -188,6 +185,89 @@ class ProductSoldOutSocialPostTest extends TestCase
             && $request['message'] === $message);
     }
 
+    public function test_reconnecting_instagram_retries_comments_for_linked_sold_out_products(): void
+    {
+        Http::preventStrayRequests();
+        $message = "🚨 SOLD OUT!\n\nThis product is currently out of stock.\nThank you for your amazing response! ❤️\n\nStay tuned for upcoming collections.";
+        Http::fake([
+            'https://graph.facebook.com/instagram-media-1/comments' => Http::response(['id' => 'instagram-comment-1']),
+        ]);
+
+        $connection = $this->createConnection(SocialProvider::Instagram);
+        $soldOutProduct = $this->createProduct('Sold Out Set', 0);
+        $inStockProduct = $this->createProduct('In Stock Set', 2);
+        $soldOutPost = SocialPost::create([
+            'product_id' => $soldOutProduct->id,
+            'title' => 'Sold Out Set - SOLD OUT',
+            'caption' => 'Available now',
+        ]);
+        $inStockPost = SocialPost::create([
+            'product_id' => $inStockProduct->id,
+            'title' => 'In Stock Set',
+            'caption' => 'Available now',
+        ]);
+        $soldOutPublication = $this->createPublication($soldOutPost, $connection, SocialProvider::Instagram, 'instagram-media-1');
+        $inStockPublication = $this->createPublication($inStockPost, $connection, SocialProvider::Instagram, 'instagram-media-2');
+
+        app(SoldOutSocialPostUpdater::class)->retrySoldOutInstagramPublicationsFor($connection);
+
+        $this->assertSame('instagram-comment-1', $soldOutPublication->fresh()->response['sold_out_comment_id']);
+        $this->assertArrayNotHasKey('sold_out_comment_id', $inStockPublication->fresh()->response ?? []);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request['message'] === $message);
+    }
+
+    public function test_instagram_oauth_callback_retries_a_failed_sold_out_comment(): void
+    {
+        Http::preventStrayRequests();
+        $graphUrl = rtrim(config('social.meta.graph_url'), '/');
+        Http::fake([
+            config('social.oauth.instagram.token_url').'*' => Http::sequence()
+                ->push(['access_token' => 'short-lived-user-token'])
+                ->push(['access_token' => 'long-lived-user-token', 'expires_in' => 5184000]),
+            "$graphUrl/me/accounts*" => Http::response([
+                'data' => [[
+                    'id' => 'facebook-page-1',
+                    'name' => 'Golden Cloth House',
+                    'access_token' => 'new-page-token',
+                    'instagram_business_account' => ['id' => 'instagram-account-1'],
+                ]],
+            ]),
+            "$graphUrl/instagram-media-1/comments" => Http::response(['id' => 'instagram-comment-1']),
+        ]);
+
+        $admin = User::factory()->create();
+        $connection = $this->createConnection(SocialProvider::Instagram, [
+            'external_id' => 'instagram-account-1',
+        ]);
+        $product = $this->createProduct('Sold Out Set', 0);
+        $post = SocialPost::create([
+            'product_id' => $product->id,
+            'title' => 'Sold Out Set - SOLD OUT',
+            'caption' => 'Available now',
+        ]);
+        $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
+        $state = str_repeat('a', 48);
+
+        $this->withSession([
+            'admin_user_id' => $admin->id,
+            'social_oauth_state' => $state,
+            'social_oauth_provider' => 'instagram',
+        ])->get(route('social.oauth.callback', [
+            'provider' => 'instagram',
+            'state' => $state,
+            'code' => 'oauth-code',
+        ]))
+            ->assertRedirect(route('connections.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('new-page-token', $connection->fresh()->access_token);
+        $this->assertSame('long-lived-user-token', $connection->fresh()->instagram_user_access_token);
+        $this->assertSame('instagram-comment-1', $publication->fresh()->response['sold_out_comment_id']);
+        Http::assertSent(fn (Request $request): bool => $request->url() === "$graphUrl/instagram-media-1/comments"
+            && $request['access_token'] === 'long-lived-user-token');
+    }
+
     private function createProduct(string $name, int $stock): Product
     {
         $slug = strtolower(str_replace(' ', '-', $name));
@@ -212,6 +292,7 @@ class ProductSoldOutSocialPostTest extends TestCase
             'name' => 'Test account',
             'external_id' => 'account-1',
             'access_token' => 'test-token',
+            'instagram_user_access_token' => $provider === SocialProvider::Instagram ? 'test-user-token' : null,
             'active' => true,
             'status' => 'connected',
             ...$attributes,

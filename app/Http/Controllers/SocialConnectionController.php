@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\SocialProvider;
 use App\Models\SocialConnection;
+use App\Services\Social\SoldOutSocialPostUpdater;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -77,7 +78,7 @@ class SocialConnectionController extends Controller
         return redirect($config['authorize_url'].'?'.http_build_query($params));
     }
 
-    public function callback(Request $request, SocialProvider $provider)
+    public function callback(Request $request, SoldOutSocialPostUpdater $soldOutSocialPostUpdater, SocialProvider $provider)
     {
         abort_unless(hash_equals((string) session('social_oauth_state'), (string) $request->state), 419, 'Invalid OAuth state.');
         abort_unless(session('social_oauth_provider') === $provider->value, 419, 'OAuth provider mismatch.');
@@ -104,7 +105,7 @@ class SocialConnectionController extends Controller
 
         try {
             match ($provider) {
-                SocialProvider::Facebook, SocialProvider::Instagram => $this->saveMetaConnections($token, $provider),
+                SocialProvider::Facebook, SocialProvider::Instagram => $this->saveMetaConnections($token, $provider, $soldOutSocialPostUpdater),
                 SocialProvider::TikTok => $this->saveTikTokConnection($token),
                 SocialProvider::YouTube => $this->saveYouTubeConnection($token),
             };
@@ -117,11 +118,43 @@ class SocialConnectionController extends Controller
         return redirect()->route('connections.index')->with('success', ucfirst($provider->value).' connection completed.');
     }
 
-    private function saveMetaConnections(array $token, SocialProvider $requested): void
-    {
+    private function saveMetaConnections(
+        array $token,
+        SocialProvider $requested,
+        SoldOutSocialPostUpdater $soldOutSocialPostUpdater
+    ): void {
         $userToken = $token['access_token'] ?? null;
         if (! $userToken) {
             throw new \RuntimeException('Meta did not return an access token.');
+        }
+
+        $instagramUserToken = null;
+        $instagramTokenExpiresAt = null;
+
+        if ($requested === SocialProvider::Instagram) {
+            $config = config("social.oauth.{$requested->value}");
+            $longLivedToken = Http::connectTimeout(5)
+                ->timeout(20)
+                ->get($config['token_url'], [
+                    'grant_type' => 'fb_exchange_token',
+                    'client_id' => $config['client_id'],
+                    'client_secret' => $config['client_secret'],
+                    'fb_exchange_token' => $userToken,
+                ]);
+
+            if ($longLivedToken->failed()) {
+                throw new \RuntimeException('Meta could not exchange the Instagram user token: '.$longLivedToken->body());
+            }
+
+            $instagramUserToken = $longLivedToken->json('access_token');
+            $expiresIn = $longLivedToken->json('expires_in');
+
+            if (! is_string($instagramUserToken) || $instagramUserToken === '' || ! is_numeric($expiresIn)) {
+                throw new \RuntimeException('Meta returned an invalid long-lived Instagram user token.');
+            }
+
+            $instagramTokenExpiresAt = now()->addSeconds((int) $expiresIn);
+            $userToken = $instagramUserToken;
         }
 
         $graph = rtrim(config('social.meta.graph_url'), '/');
@@ -148,10 +181,28 @@ class SocialConnectionController extends Controller
 
             if (! empty($page['instagram_business_account']['id'])) {
                 $igId = $page['instagram_business_account']['id'];
-                SocialConnection::updateOrCreate(
+                $instagramAttributes = [
+                    'name' => $page['name'].' (Instagram)',
+                    'access_token' => $page['access_token'],
+                    'metadata' => ['page_id' => $page['id'], 'instagram_business_account' => $page['instagram_business_account']],
+                    'active' => true,
+                    'status' => 'connected',
+                    'last_error' => null,
+                ];
+
+                if ($requested === SocialProvider::Instagram) {
+                    $instagramAttributes['instagram_user_access_token'] = $instagramUserToken;
+                    $instagramAttributes['token_expires_at'] = $instagramTokenExpiresAt;
+                }
+
+                $instagramConnection = SocialConnection::updateOrCreate(
                     ['provider' => SocialProvider::Instagram, 'external_id' => $igId],
-                    ['name' => $page['name'].' (Instagram)', 'access_token' => $page['access_token'], 'metadata' => ['page_id' => $page['id'], 'instagram_business_account' => $page['instagram_business_account']], 'active' => true, 'status' => 'connected', 'last_error' => null]
+                    $instagramAttributes
                 );
+
+                if ($requested === SocialProvider::Instagram) {
+                    $soldOutSocialPostUpdater->retrySoldOutInstagramPublicationsFor($instagramConnection);
+                }
             }
         }
     }
