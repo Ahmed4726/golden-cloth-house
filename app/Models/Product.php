@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Events\ProductSoldOut;
 use App\Services\ResponsiveImageCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -54,6 +55,19 @@ class Product extends Model
             'compare_at_price' => 'decimal:2',
             'discount_percent' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (Product $product): void {
+            if (
+                $product->wasChanged('stock_quantity')
+                && (int) $product->stock_quantity === 0
+                && (int) $product->getRawOriginal('stock_quantity') > 0
+            ) {
+                ProductSoldOut::dispatch((int) $product->getKey());
+            }
+        });
     }
 
     public function categoryRelation(): BelongsTo

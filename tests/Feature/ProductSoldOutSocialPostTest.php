@@ -1,0 +1,199 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\SocialProvider;
+use App\Events\ProductSoldOut;
+use App\Jobs\UpdateSoldOutSocialPublication;
+use App\Listeners\MarkProductSocialPostsSoldOut;
+use App\Models\Product;
+use App\Models\SocialConnection;
+use App\Models\SocialPost;
+use App\Models\SocialPostPublication;
+use App\Services\Social\PublisherManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ProductSoldOutSocialPostTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_stock_reaching_zero_marks_only_linked_posts_once(): void
+    {
+        $product = $this->createProduct('Summer Set', 1);
+        $unrelatedProduct = $this->createProduct('Winter Set', 2);
+        $post = SocialPost::create([
+            'product_id' => $product->id,
+            'title' => 'Summer Set launch',
+            'caption' => 'Light cotton collection',
+            'status' => 'published',
+        ]);
+        $unrelatedPost = SocialPost::create([
+            'product_id' => $unrelatedProduct->id,
+            'title' => 'Winter Set launch',
+            'caption' => 'Warm wool collection',
+        ]);
+
+        $product->decrement('stock_quantity');
+        app(MarkProductSocialPostsSoldOut::class)->handle(new ProductSoldOut($product->id));
+
+        $this->assertSame(0, $product->fresh()->stock_quantity);
+        $this->assertSame('Summer Set launch - SOLD OUT', $post->fresh()->title);
+        $this->assertSame("Light cotton collection\n\nSOLD OUT", $post->fresh()->caption);
+        $this->assertSame('Winter Set launch', $unrelatedPost->fresh()->title);
+        $this->assertSame('Warm wool collection', $unrelatedPost->fresh()->caption);
+        $this->assertSame(1, substr_count($post->fresh()->title, 'SOLD OUT'));
+        $this->assertSame(1, substr_count($post->fresh()->caption, 'SOLD OUT'));
+    }
+
+    public function test_stock_updates_above_zero_leave_linked_posts_unchanged(): void
+    {
+        $product = $this->createProduct('In Stock Set', 3);
+        $post = SocialPost::create([
+            'product_id' => $product->id,
+            'title' => 'In Stock Set launch',
+            'caption' => 'Available now',
+        ]);
+
+        $product->update(['stock_quantity' => 2]);
+
+        $this->assertSame('In Stock Set launch', $post->fresh()->title);
+        $this->assertSame('Available now', $post->fresh()->caption);
+    }
+
+    public function test_sold_out_marker_fits_the_social_post_title_limit(): void
+    {
+        $product = $this->createProduct('Long Title Set', 1);
+        $post = SocialPost::create([
+            'product_id' => $product->id,
+            'title' => str_repeat('A', 250),
+            'caption' => 'Available now',
+        ]);
+
+        $product->decrement('stock_quantity');
+
+        $this->assertSame(255, mb_strlen($post->fresh()->title));
+        $this->assertTrue(str_ends_with($post->fresh()->title, ' - SOLD OUT'));
+    }
+
+    public function test_facebook_publication_caption_is_updated_remotely(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.facebook.com/facebook-post-2' => Http::response(['success' => true]),
+        ]);
+
+        $connection = $this->createConnection(SocialProvider::Facebook);
+        $post = SocialPost::create([
+            'title' => 'Summer Set - SOLD OUT',
+            'caption' => "Light cotton collection\n\nSOLD OUT",
+        ]);
+        $publication = $this->createPublication($post, $connection, SocialProvider::Facebook, 'facebook-post-2');
+
+        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+
+        $this->assertNull($publication->fresh()->error);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://graph.facebook.com/facebook-post-2'
+            && $request['message'] === "Light cotton collection\n\nSOLD OUT"
+            && $request['access_token'] === 'test-token');
+    }
+
+    public function test_youtube_publication_updates_title_and_description_without_losing_category(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/videos*' => Http::response([
+                'items' => [
+                    ['snippet' => ['title' => 'Summer Set', 'description' => 'Available now', 'categoryId' => '22']],
+                ],
+            ]),
+        ]);
+
+        $connection = $this->createConnection(SocialProvider::YouTube, [
+            'token_expires_at' => now()->addHour(),
+        ]);
+        $longTitle = str_repeat('Summer collection ', 8);
+        $post = SocialPost::create([
+            'title' => $longTitle,
+            'caption' => "Light cotton collection\n\nSOLD OUT",
+        ]);
+        $publication = $this->createPublication($post, $connection, SocialProvider::YouTube, 'youtube-video-1');
+
+        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+
+        $this->assertNull($publication->fresh()->error);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
+            && $request->url() === 'https://www.googleapis.com/youtube/v3/videos?part=snippet'
+            && mb_strlen($request['snippet']['title']) === 100
+            && str_ends_with($request['snippet']['title'], 'SOLD OUT')
+            && $request['snippet']['description'] === "Light cotton collection\n\nSOLD OUT"
+            && $request['snippet']['categoryId'] === '22');
+    }
+
+    public function test_instagram_publication_records_when_remote_caption_editing_is_unsupported(): void
+    {
+        Http::preventStrayRequests();
+
+        $connection = $this->createConnection(SocialProvider::Instagram);
+        $post = SocialPost::create([
+            'title' => 'Summer Set - SOLD OUT',
+            'caption' => "Light cotton collection\n\nSOLD OUT",
+        ]);
+        $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
+
+        (new UpdateSoldOutSocialPublication($publication->id))->handle(app(PublisherManager::class));
+
+        $this->assertSame(
+            'Instagram Graph API does not expose caption editing for published media.',
+            $publication->fresh()->error
+        );
+    }
+
+    private function createProduct(string $name, int $stock): Product
+    {
+        $slug = strtolower(str_replace(' ', '-', $name));
+
+        return Product::create([
+            'name' => $name,
+            'slug' => $slug,
+            'sku' => strtoupper($slug),
+            'price' => 3500,
+            'currency' => 'PKR',
+            'stock_quantity' => $stock,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createConnection(SocialProvider $provider, array $attributes = []): SocialConnection
+    {
+        return SocialConnection::create([
+            'provider' => $provider,
+            'name' => 'Test account',
+            'external_id' => 'account-1',
+            'access_token' => 'test-token',
+            'active' => true,
+            'status' => 'connected',
+            ...$attributes,
+        ]);
+    }
+
+    private function createPublication(
+        SocialPost $post,
+        SocialConnection $connection,
+        SocialProvider $provider,
+        string $externalId
+    ): SocialPostPublication {
+        return SocialPostPublication::create([
+            'social_post_id' => $post->id,
+            'social_connection_id' => $connection->id,
+            'provider' => $provider,
+            'status' => 'published',
+            'external_id' => $externalId,
+        ]);
+    }
+}

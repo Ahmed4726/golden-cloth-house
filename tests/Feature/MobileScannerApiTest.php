@@ -81,6 +81,40 @@ class MobileScannerApiTest extends TestCase
         ]);
     }
 
+    public function test_mobile_lookup_returns_all_product_images_as_absolute_urls(): void
+    {
+        User::factory()->create(['email' => 'images@example.com']);
+        $product = $this->createProduct('Mobile Scanner Images', 'MOBILE-SCAN-IMAGES', 2);
+        $externalImageUrl = 'https://goldenclothhouse.com/media/products/catalog/detail.jpg?width=640';
+        $product->update([
+            'media_paths' => [
+                'products/catalog/front.jpg',
+                'products/catalog/back.jpg',
+            ],
+            'image_urls' => [$externalImageUrl],
+        ]);
+        $token = $this->postJson(route('mobile-scanner.login'), [
+            'email' => 'images@example.com',
+            'password' => 'password',
+        ])
+            ->assertOk()
+            ->json('token');
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson(route('mobile-scanner.lookup', ['sku' => $product->sku]))
+            ->assertOk();
+
+        $images = $response->json('product.images');
+        $this->assertSame(3, count($images));
+        $this->assertStringContainsString('://', $images[0]);
+        $this->assertStringContainsString(
+            '/media/products/catalog/front.jpg?width=640',
+            $images[0]
+        );
+        $this->assertSame($externalImageUrl, $images[2]);
+        $this->assertSame($images[0], $response->json('product.image_url'));
+    }
+
     public function test_expired_mobile_scanner_tokens_are_rejected_and_deleted(): void
     {
         $admin = User::factory()->create();

@@ -21,7 +21,10 @@ class ProductBarcodeScannerController extends Controller
             'sku' => ['required', 'string', 'max:255'],
         ]);
         $product = Product::query()->where('sku', $validated['sku'])->firstOrFail();
-        $image = $product->images()[0] ?? null;
+        $images = array_map(
+            fn (string $image): string => $product->imageUrl($image, 640),
+            $product->images()
+        );
         $recentSales = $product->orderItems()
             ->whereHas('order', fn ($query) => $query->where('status', 'delivered'))
             ->with('order:id,order_number,created_at')
@@ -76,7 +79,8 @@ class ProductBarcodeScannerController extends Controller
                 'price' => $product->price,
                 'currency' => $product->currency,
                 'stock_quantity' => $product->stock_quantity,
-                'image_url' => $image ? $product->imageUrl($image, 640) : null,
+                'images' => $images,
+                'image_url' => $images[0] ?? null,
                 'created_at' => $product->created_at?->format('d M Y'),
             ],
             'sales_history' => $salesHistory,

@@ -3,6 +3,8 @@
 namespace App\Services\Social\Providers;
 
 use App\Contracts\SocialPublisher;
+use App\Enums\SocialProvider;
+use App\Exceptions\UnsupportedSocialPostUpdate;
 use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use App\Models\SocialPostPublication;
@@ -11,6 +13,35 @@ use RuntimeException;
 
 class MetaPublisher implements SocialPublisher
 {
+    public function updatePublished(SocialPost $post, SocialConnection $connection, SocialPostPublication $publication): array
+    {
+        if ($connection->provider === SocialProvider::Instagram) {
+            throw new UnsupportedSocialPostUpdate('Instagram Graph API does not expose caption editing for published media.');
+        }
+
+        $token = $connection->access_token;
+        $externalId = $publication->external_id;
+
+        if (! $token || ! $externalId) {
+            throw new RuntimeException('Facebook publication is missing its token or post ID.');
+        }
+
+        $base = rtrim(config('social.meta.graph_url'), '/');
+        $response = Http::connectTimeout(5)
+            ->timeout(20)
+            ->asForm()
+            ->post("$base/$externalId", [
+                'message' => $post->caption,
+                'access_token' => $token,
+            ]);
+
+        if ($response->failed() || $response->json('success') !== true) {
+            throw new RuntimeException('Facebook post update failed: '.$response->body());
+        }
+
+        return ['response' => $response->json()];
+    }
+
     public function publish(SocialPost $post, SocialConnection $connection, SocialPostPublication $publication): array
     {
         $token = $connection->access_token;

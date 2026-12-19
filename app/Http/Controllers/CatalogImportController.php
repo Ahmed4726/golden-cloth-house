@@ -21,6 +21,66 @@ use RuntimeException;
 
 class CatalogImportController extends Controller
 {
+    public function mobileIndex(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:uploaded,completed,published'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $search = trim($filters['q'] ?? '');
+        $imports = CatalogImport::query()
+            ->withCount('products')
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
+            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->latest()
+            ->paginate(20);
+
+        return response()->json([
+            'data' => $imports->getCollection()->map(fn (CatalogImport $import): array => [
+                'id' => $import->id,
+                'name' => $import->name,
+                'status' => $import->status,
+                'product_count' => $import->products_count,
+                'created_at' => $import->created_at?->toIso8601String(),
+            ]),
+            'current_page' => $imports->currentPage(),
+            'last_page' => $imports->lastPage(),
+            'total' => $imports->total(),
+        ]);
+    }
+
+    public function mobileShow(CatalogImport $catalogImport): JsonResponse
+    {
+        abort_unless(
+            Storage::disk('public')->exists($catalogImport->pdf_path),
+            404,
+            'The saved catalog PDF could not be found.'
+        );
+
+        return response()->json([
+            'id' => $catalogImport->id,
+            'name' => $catalogImport->name,
+            'status' => $catalogImport->status,
+            'product_count' => $catalogImport->product_count,
+            'pdf_url' => route('mobile-scanner.catalog-imports.pdf', $catalogImport),
+            'preset' => $catalogImport->presetData(),
+            'products' => $catalogImport->products()->with('categoryRelation', 'brand')->get(),
+            'categories' => Category::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug']),
+            'brands' => Brand::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'fabrics' => Fabric::where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name']),
+        ]);
+    }
+
     public function index(Request $request)
     {
         $filters = $request->validate([
@@ -113,6 +173,7 @@ class CatalogImportController extends Controller
                 'import_uuid' => $import->uuid,
                 'name' => $import->name,
                 'preset' => $import->presetData(),
+                'pdf_url' => route('mobile-scanner.catalog-imports.pdf', $import),
                 'finalize_url' => route('catalog-imports.finalize', $import),
             ]);
         }
@@ -183,9 +244,15 @@ class CatalogImportController extends Controller
         ]);
     }
 
-    public function publish(CatalogImport $catalogImport)
+    public function publish(Request $request, CatalogImport $catalogImport): JsonResponse|RedirectResponse
     {
         if (! in_array($catalogImport->status, ['completed', 'published'], true)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'This catalog must be processed before it can be published.',
+                ], 422);
+            }
+
             return redirect()
                 ->route('catalog-imports.review', $catalogImport)
                 ->with('error', 'This catalog must be processed before it can be published.');
@@ -203,6 +270,13 @@ class CatalogImportController extends Controller
             $catalogImport->generatedSlide?->update(['active' => true]);
             $catalogImport->update(['status' => 'published']);
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Catalog products and generated homepage assets are now published.',
+                'status' => 'published',
+            ]);
+        }
 
         return redirect()
             ->route('catalog-imports.review', $catalogImport)
@@ -427,7 +501,7 @@ class CatalogImportController extends Controller
         ]);
     }
 
-    public function destroy(CatalogImport $catalogImport)
+    public function destroy(Request $request, CatalogImport $catalogImport): JsonResponse|RedirectResponse
     {
         foreach ($catalogImport->products as $product) {
             foreach ($product->media_paths ?? [] as $path) {
@@ -451,6 +525,10 @@ class CatalogImportController extends Controller
 
         Storage::disk('public')->delete($catalogImport->pdf_path);
         $catalogImport->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Catalog import and its products were removed.']);
+        }
 
         return back()->with('success', 'Catalog import and its products were removed.');
     }

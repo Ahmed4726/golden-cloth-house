@@ -190,7 +190,7 @@ class OrderController extends Controller
         return back()->with('success', 'Return recorded and stock updated.');
     }
 
-    public function storeBulkSale(Request $request): RedirectResponse
+    public function storeBulkSale(Request $request): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
             'product_ids' => ['required', 'array', 'min:1', 'max:100'],
@@ -284,12 +284,19 @@ class OrderController extends Controller
             return $order;
         });
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Bulk in-store sale recorded and stock updated.',
+                'order_number' => $order->order_number,
+            ], 201);
+        }
+
         return redirect()
             ->route('orders.show', $order)
             ->with('success', 'Bulk in-store sale recorded and stock updated.');
     }
 
-    public function update(Request $request, Order $order)
+    public function update(Request $request, Order $order): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
             'status' => ['required', 'in:pending,confirmed,processing,shipped,delivered,cancelled'],
@@ -339,6 +346,13 @@ class OrderController extends Controller
                 ...$timestamps,
             ]);
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Order updated successfully.',
+                'order' => $order->fresh(),
+            ]);
+        }
 
         return back()->with('success', 'Order updated successfully.');
     }
