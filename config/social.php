@@ -25,7 +25,7 @@ return [
             'client_id' => env('META_APP_ID'), 'client_secret' => env('META_APP_SECRET'),
             'authorize_url' => env('META_AUTHORIZE_URL', 'https://www.facebook.com/dialog/oauth'),
             'token_url' => env('META_TOKEN_URL', 'https://graph.facebook.com/oauth/access_token'),
-            'scopes' => ['instagram_basic', 'instagram_content_publish', 'pages_show_list'],
+            'scopes' => ['instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'pages_read_engagement', 'pages_show_list'],
         ],
         'tiktok' => [
             'client_id' => env('TIKTOK_CLIENT_KEY'), 'client_secret' => env('TIKTOK_CLIENT_SECRET'),

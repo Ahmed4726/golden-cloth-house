@@ -132,44 +132,46 @@ class ProductSoldOutSocialPostTest extends TestCase
             && $request['snippet']['categoryId'] === '22');
     }
 
-    public function test_instagram_caption_update_is_attempted_and_verified(): void
+    public function test_instagram_adds_a_sold_out_comment_to_the_published_media(): void
     {
         Http::preventStrayRequests();
-        $caption = "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection";
+        $message = "🚨 SOLD OUT!\n\nThis product is currently out of stock.\nThank you for your amazing response! ❤️\n\nStay tuned for upcoming collections.";
         Http::fake([
-            'https://graph.facebook.com/instagram-media-1*' => Http::sequence()
-                ->push(['success' => true])
-                ->push(['caption' => $caption]),
+            'https://graph.facebook.com/instagram-media-1/comments' => Http::response(['id' => 'instagram-comment-1']),
         ]);
 
         $connection = $this->createConnection(SocialProvider::Instagram);
         $post = SocialPost::create([
             'title' => 'Summer Set - SOLD OUT',
-            'caption' => $caption,
+            'caption' => "$message\n\nLight cotton collection",
         ]);
         $publication = $this->createPublication($post, $connection, SocialProvider::Instagram, 'instagram-media-1');
 
         app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
+        app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
-        $this->assertNull($publication->fresh()->error);
-        Http::assertSentCount(2);
+        $this->assertSame(
+            'Instagram comments cannot be pinned through the API; the SOLD OUT comment was posted and needs to be pinned manually in Instagram.',
+            $publication->fresh()->error
+        );
+        $this->assertSame('instagram-comment-1', $publication->fresh()->response['sold_out_comment_id']);
+        $this->assertSame('manual_required', $publication->fresh()->response['sold_out_comment_pin_status']);
+        Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
-            && $request->url() === 'https://graph.facebook.com/instagram-media-1'
-            && $request['caption'] === $caption
+            && $request->url() === 'https://graph.facebook.com/instagram-media-1/comments'
+            && $request['message'] === $message
             && $request['access_token'] === 'test-token');
-        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
-            && str_starts_with($request->url(), 'https://graph.facebook.com/instagram-media-1?')
-            && str_contains($request->url(), 'fields=caption'));
     }
 
-    public function test_instagram_api_rejection_is_recorded_after_attempting_caption_update(): void
+    public function test_instagram_comment_permission_failure_is_recorded(): void
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://graph.facebook.com/instagram-media-1' => Http::response([
-                'error' => ['message' => 'Unsupported post request.'],
+            'https://graph.facebook.com/instagram-media-1/comments' => Http::response([
+                'error' => ['message' => 'Missing instagram_manage_comments permission.'],
             ], 400),
         ]);
+        $message = "🚨 SOLD OUT!\n\nThis product is currently out of stock.\nThank you for your amazing response! ❤️\n\nStay tuned for upcoming collections.";
 
         $connection = $this->createConnection(SocialProvider::Instagram);
         $post = SocialPost::create([
@@ -180,10 +182,10 @@ class ProductSoldOutSocialPostTest extends TestCase
 
         app(SoldOutSocialPostUpdater::class)->updateForSoldOut($publication->id);
 
-        $this->assertStringContainsString('Instagram post update failed', $publication->fresh()->error);
+        $this->assertStringContainsString('Instagram SOLD OUT comment failed', $publication->fresh()->error);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
-            && $request->url() === 'https://graph.facebook.com/instagram-media-1'
-            && $request['caption'] === "#sold 🧾🏷️SOLD OUT🏷️🧾\n\nLight cotton collection");
+            && $request->url() === 'https://graph.facebook.com/instagram-media-1/comments'
+            && $request['message'] === $message);
     }
 
     private function createProduct(string $name, int $stock): Product

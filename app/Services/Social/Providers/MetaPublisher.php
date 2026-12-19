@@ -12,45 +12,66 @@ use RuntimeException;
 
 class MetaPublisher implements SocialPublisher
 {
+    private const INSTAGRAM_SOLD_OUT_COMMENT = "🚨 SOLD OUT!\n\nThis product is currently out of stock.\nThank you for your amazing response! ❤️\n\nStay tuned for upcoming collections.";
+
     public function updatePublished(SocialPost $post, SocialConnection $connection, SocialPostPublication $publication): array
     {
         $token = $connection->access_token;
         $externalId = $publication->external_id;
         $providerName = ucfirst($connection->provider->value);
-        $captionField = $connection->provider === SocialProvider::Instagram ? 'caption' : 'message';
 
         if (! $token || ! $externalId) {
             throw new RuntimeException("$providerName publication is missing its token or post ID.");
         }
 
         $base = rtrim(config('social.meta.graph_url'), '/');
+
+        if ($connection->provider === SocialProvider::Instagram) {
+            $existingCommentId = $publication->response['sold_out_comment_id'] ?? null;
+
+            if (is_string($existingCommentId) && $existingCommentId !== '') {
+                return [
+                    'mode' => 'comment',
+                    'comment_id' => $existingCommentId,
+                    'pin_status' => 'manual_required',
+                ];
+            }
+
+            $response = Http::connectTimeout(5)
+                ->timeout(20)
+                ->asForm()
+                ->post("$base/$externalId/comments", [
+                    'message' => self::INSTAGRAM_SOLD_OUT_COMMENT,
+                    'access_token' => $token,
+                ]);
+
+            if ($response->failed()) {
+                throw new RuntimeException('Instagram SOLD OUT comment failed: '.$response->body());
+            }
+
+            $commentId = $response->json('id');
+
+            if (! is_string($commentId) || $commentId === '') {
+                throw new RuntimeException('Instagram comment creation returned no comment ID.');
+            }
+
+            return [
+                'mode' => 'comment',
+                'comment_id' => $commentId,
+                'pin_status' => 'manual_required',
+            ];
+        }
+
         $response = Http::connectTimeout(5)
             ->timeout(20)
             ->asForm()
             ->post("$base/$externalId", [
-                $captionField => $post->caption,
+                'message' => $post->caption,
                 'access_token' => $token,
             ]);
 
         if ($response->failed() || $response->json('success') !== true) {
             throw new RuntimeException("$providerName post update failed: ".$response->body());
-        }
-
-        if ($connection->provider === SocialProvider::Instagram) {
-            $verification = Http::connectTimeout(5)
-                ->timeout(20)
-                ->get("$base/$externalId", [
-                    'fields' => 'caption',
-                    'access_token' => $token,
-                ]);
-
-            if ($verification->failed()) {
-                throw new RuntimeException('Instagram caption update verification failed: '.$verification->body());
-            }
-
-            if ($verification->json('caption') !== $post->caption) {
-                throw new RuntimeException('Instagram API did not confirm the requested caption update.');
-            }
         }
 
         return ['response' => $response->json()];

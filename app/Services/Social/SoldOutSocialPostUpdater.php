@@ -26,7 +26,7 @@ class SoldOutSocialPostUpdater
         }
 
         try {
-            $this->publishers->driver($publication->connection)
+            $result = $this->publishers->driver($publication->connection)
                 ->updatePublished($publication->post, $publication->connection, $publication);
         } catch (UnsupportedSocialPostUpdate $exception) {
             $publication->update(['error' => $exception->getMessage()]);
@@ -51,12 +51,26 @@ class SoldOutSocialPostUpdater
             return;
         }
 
+        $updateMode = $result['mode'] ?? 'caption';
+        $response = [
+            ...($publication->response ?? []),
+            'sold_out_updated_at' => now()->toIso8601String(),
+            'sold_out_update_mode' => $updateMode,
+        ];
+
+        if (isset($result['comment_id'])) {
+            $response['sold_out_comment_id'] = $result['comment_id'];
+        }
+
+        if (isset($result['pin_status'])) {
+            $response['sold_out_comment_pin_status'] = $result['pin_status'];
+        }
+
         $publication->update([
-            'error' => null,
-            'response' => [
-                ...($publication->response ?? []),
-                'sold_out_updated_at' => now()->toIso8601String(),
-            ],
+            'error' => $updateMode === 'comment'
+                ? 'Instagram comments cannot be pinned through the API; the SOLD OUT comment was posted and needs to be pinned manually in Instagram.'
+                : null,
+            'response' => $response,
         ]);
     }
 }
