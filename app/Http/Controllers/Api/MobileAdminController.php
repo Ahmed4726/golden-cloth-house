@@ -15,6 +15,7 @@ use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class MobileAdminController extends Controller
 {
@@ -36,6 +37,33 @@ class MobileAdminController extends Controller
                 ->limit(8)
                 ->get()
                 ->map(fn (Order $order): array => $this->orderSummary($order)),
+        ]);
+    }
+
+    public function updateProduct(Request $request, Product $product): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'sku' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('products', 'sku')->ignore($product->id)],
+            'price' => ['sometimes', 'required', 'numeric', 'min:0'],
+            'currency' => ['sometimes', 'required', 'string', 'size:3'],
+            'stock_quantity' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            'compare_at_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'active' => ['sometimes', 'boolean'],
+            'featured' => ['sometimes', 'boolean'],
+        ]);
+
+        if (array_key_exists('currency', $validated)) {
+            $validated['currency'] = strtoupper($validated['currency']);
+        }
+
+        $product->update($validated);
+
+        return response()->json([
+            'message' => 'Product updated successfully.',
+            'product' => $this->productSummary($product->fresh()),
         ]);
     }
 
@@ -88,24 +116,34 @@ class MobileAdminController extends Controller
             ->paginate(30);
 
         return response()->json([
-            'data' => $products->getCollection()->map(function (Product $product): array {
-                $images = $product->images();
-
-                return [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'sku' => $product->sku,
-                    'price' => $product->price,
-                    'currency' => $product->currency,
-                    'stock_quantity' => $product->stock_quantity,
-                    'active' => $product->active,
-                    'image_url' => $images ? url($product->imageUrl($images[0], 640)) : null,
-                ];
-            }),
+            'data' => $products->getCollection()->map(fn (Product $product): array => $this->productSummary($product)),
             'current_page' => $products->currentPage(),
             'last_page' => $products->lastPage(),
             'total' => $products->total(),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function productSummary(Product $product): array
+    {
+        $images = $product->images();
+
+        return [
+            'id' => $product->id,
+            'name' => $product->name,
+            'sku' => $product->sku,
+            'price' => $product->price,
+            'compare_at_price' => $product->compare_at_price,
+            'currency' => $product->currency,
+            'stock_quantity' => $product->stock_quantity,
+            'category' => $product->category,
+            'description' => $product->description,
+            'featured' => (bool) $product->featured,
+            'active' => (bool) $product->active,
+            'image_url' => $images ? url($product->imageUrl($images[0], 640)) : null,
+        ];
     }
 
     public function customers(Request $request): JsonResponse

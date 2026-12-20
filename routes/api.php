@@ -1,12 +1,26 @@
 <?php
 
 use App\Http\Controllers\Api\MobileAdminController;
+use App\Http\Controllers\Api\MobileCheckoutController;
 use App\Http\Controllers\Api\MobileScannerAuthController;
+use App\Http\Controllers\Api\MobileStorefrontController;
 use App\Http\Controllers\CatalogImportController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductBarcodeScannerController;
 use App\Http\Middleware\AuthenticateScannerApi;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('storefront')->group(function () {
+    Route::get('/home', [MobileStorefrontController::class, 'home'])
+        ->name('mobile-storefront.home');
+    Route::get('/products', [MobileStorefrontController::class, 'products'])
+        ->name('mobile-storefront.products');
+    Route::get('/products/{product}', [MobileStorefrontController::class, 'show'])
+        ->name('mobile-storefront.product');
+    Route::post('/checkout', [MobileCheckoutController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('mobile-storefront.checkout');
+});
 
 Route::prefix('mobile')->group(function () {
     Route::post('/login', [MobileScannerAuthController::class, 'login'])
@@ -22,6 +36,8 @@ Route::prefix('mobile')->group(function () {
             ->name('mobile-scanner.orders.update');
         Route::get('/products/list', [MobileAdminController::class, 'products'])
             ->name('mobile-scanner.products');
+        Route::patch('/products/{product}', [MobileAdminController::class, 'updateProduct'])
+            ->name('mobile-scanner.products.update');
         Route::post('/products/bulk-sale', [OrderController::class, 'storeBulkSale'])
             ->name('mobile-scanner.products.bulk-sale');
         Route::get('/customers', [MobileAdminController::class, 'customers'])
