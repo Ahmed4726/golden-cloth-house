@@ -174,7 +174,7 @@ The application requests the provider permissions defined in `config/social.php`
 3. Enable Direct Post.
 4. Configure:
    - `https://YOUR-DOMAIN.com/admin/connections/tiktok/callback`
-5. Set `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
+5. Set the Sandbox `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`. Set `TIKTOK_REDIRECT_URI` to that exact registered HTTPS URL. If left blank, the app uses `APP_URL` plus `/admin/connections/tiktok/callback`; `APP_URL` must then be public HTTPS and match the TikTok app setting.
 6. Complete TikTok's required approval/audit for public publishing.
 7. Verify the production media domain/URL prefix when required by TikTok.
 

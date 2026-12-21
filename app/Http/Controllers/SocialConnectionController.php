@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Http;
 
 class SocialConnectionController extends Controller
 {
+    private const TIKTOK_REDIRECT_URI_ERROR = 'TikTok requires TIKTOK_REDIRECT_URI to be an HTTPS callback URL registered in the TikTok app. Use a public HTTPS domain or tunnel URL.';
+
     public function index(Request $request)
     {
         $providerValues = array_map(fn (SocialProvider $provider) => $provider->value, SocialProvider::cases());
@@ -60,15 +62,28 @@ class SocialConnectionController extends Controller
         abort_unless($config['client_id'], 503, ucfirst($provider->value).' OAuth is not configured.');
 
         $state = bin2hex(random_bytes(24));
+        session()->forget('social_oauth_code_verifier');
         session(['social_oauth_state' => $state, 'social_oauth_provider' => $provider->value]);
+        $redirectUri = $this->oauthRedirectUri($provider);
+
+        if ($provider === SocialProvider::TikTok && ! $this->isHttpsUri($redirectUri)) {
+            return redirect()->route('connections.index')->withErrors(['oauth' => self::TIKTOK_REDIRECT_URI_ERROR]);
+        }
 
         $params = [
-            'redirect_uri' => route('social.oauth.callback', $provider),
+            'redirect_uri' => $redirectUri,
             'response_type' => 'code',
-            'scope' => implode(' ', $config['scopes']),
+            'scope' => implode($provider === SocialProvider::TikTok ? ',' : ' ', $config['scopes']),
             'state' => $state,
         ];
         $params[$provider === SocialProvider::TikTok ? 'client_key' : 'client_id'] = $config['client_id'];
+
+        if ($provider === SocialProvider::TikTok) {
+            $codeVerifier = $this->base64UrlEncode(random_bytes(32));
+            session(['social_oauth_code_verifier' => $codeVerifier]);
+            $params['code_challenge'] = $this->base64UrlEncode(hash('sha256', $codeVerifier, true));
+            $params['code_challenge_method'] = 'S256';
+        }
 
         if ($provider === SocialProvider::YouTube) {
             $params['access_type'] = 'offline';
@@ -88,13 +103,25 @@ class SocialConnectionController extends Controller
         }
 
         $config = config("social.oauth.{$provider->value}");
+        $redirectUri = $this->oauthRedirectUri($provider);
+
+        if ($provider === SocialProvider::TikTok && ! $this->isHttpsUri($redirectUri)) {
+            return redirect()->route('connections.index')->withErrors(['oauth' => self::TIKTOK_REDIRECT_URI_ERROR]);
+        }
+
         $payload = [
             'client_secret' => $config['client_secret'],
-            'redirect_uri' => route('social.oauth.callback', $provider),
+            'redirect_uri' => $redirectUri,
             'grant_type' => 'authorization_code',
             'code' => $request->code,
         ];
         $payload[$provider === SocialProvider::TikTok ? 'client_key' : 'client_id'] = $config['client_id'];
+
+        if ($provider === SocialProvider::TikTok) {
+            $codeVerifier = session('social_oauth_code_verifier');
+            abort_unless(is_string($codeVerifier) && $codeVerifier !== '', 419, 'Invalid TikTok PKCE verifier.');
+            $payload['code_verifier'] = $codeVerifier;
+        }
 
         $response = Http::asForm()->post($config['token_url'], $payload);
         if ($response->failed()) {
@@ -113,7 +140,7 @@ class SocialConnectionController extends Controller
             return redirect()->route('connections.index')->withErrors(['oauth' => $e->getMessage()]);
         }
 
-        session()->forget(['social_oauth_state', 'social_oauth_provider']);
+        session()->forget(['social_oauth_state', 'social_oauth_provider', 'social_oauth_code_verifier']);
 
         return redirect()->route('connections.index')->with('success', ucfirst($provider->value).' connection completed.');
     }
@@ -216,6 +243,30 @@ class SocialConnectionController extends Controller
             ['provider' => SocialProvider::TikTok, 'external_id' => $token['open_id']],
             ['name' => 'TikTok account '.$token['open_id'], 'access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null, 'token_expires_at' => isset($token['expires_in']) ? now()->addSeconds((int) $token['expires_in']) : null, 'metadata' => $token, 'active' => true, 'status' => 'connected', 'last_error' => null]
         );
+    }
+
+    private function oauthRedirectUri(SocialProvider $provider): string
+    {
+        $configuredUri = config("social.oauth.{$provider->value}.redirect_uri");
+        if ($provider === SocialProvider::TikTok && is_string($configuredUri) && $configuredUri !== '') {
+            return $configuredUri;
+        }
+
+        return route('social.oauth.callback', $provider);
+    }
+
+    private function isHttpsUri(string $uri): bool
+    {
+        $uriParts = parse_url($uri);
+
+        return is_array($uriParts)
+            && strtolower($uriParts['scheme'] ?? '') === 'https'
+            && ! empty($uriParts['host']);
+    }
+
+    private function base64UrlEncode(string $value): string
+    {
+        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
     }
 
     private function saveYouTubeConnection(array $token): void

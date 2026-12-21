@@ -31,6 +31,7 @@ return [
             'client_id' => env('TIKTOK_CLIENT_KEY'), 'client_secret' => env('TIKTOK_CLIENT_SECRET'),
             'authorize_url' => env('TIKTOK_AUTHORIZE_URL', 'https://www.tiktok.com/v2/auth/authorize/'),
             'token_url' => env('TIKTOK_TOKEN_URL', 'https://open.tiktokapis.com/v2/oauth/token/'),
+            'redirect_uri' => env('TIKTOK_REDIRECT_URI'),
             'scopes' => ['user.info.basic', 'video.publish', 'video.upload'],
         ],
         'youtube' => [

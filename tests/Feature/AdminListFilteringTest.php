@@ -12,6 +12,8 @@ use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AdminListFilteringTest extends TestCase
@@ -195,5 +197,115 @@ class AdminListFilteringTest extends TestCase
 
         $this->assertContains('instagram_manage_comments', $scopes);
         $this->assertContains('pages_read_engagement', $scopes);
+    }
+
+    public function test_tiktok_authorization_uses_client_key_and_comma_separated_scopes(): void
+    {
+        $admin = User::factory()->create();
+        $redirectUri = 'https://shop.example/admin/connections/tiktok/callback';
+        config([
+            'social.oauth.tiktok.client_id' => 'sandbox-client-key',
+            'social.oauth.tiktok.redirect_uri' => $redirectUri,
+        ]);
+
+        $response = $this->withSession(['admin_user_id' => $admin->id])
+            ->get(route('social.oauth', 'tiktok'));
+
+        $query = [];
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        $response->assertRedirect();
+        $this->assertSame('sandbox-client-key', $query['client_key']);
+        $this->assertArrayNotHasKey('client_id', $query);
+        $this->assertSame($redirectUri, $query['redirect_uri']);
+        $this->assertSame('user.info.basic,video.publish,video.upload', $query['scope']);
+        $this->assertSame('S256', $query['code_challenge_method']);
+
+        $verifier = session('social_oauth_code_verifier');
+        $this->assertIsString($verifier);
+        $expectedChallenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $this->assertSame($expectedChallenge, $query['code_challenge']);
+    }
+
+    public function test_tiktok_authorization_rejects_an_http_callback_route(): void
+    {
+        $admin = User::factory()->create();
+        config([
+            'social.oauth.tiktok.client_id' => 'sandbox-client-key',
+            'social.oauth.tiktok.redirect_uri' => 'http://shop.example/admin/connections/tiktok/callback',
+        ]);
+
+        $this->withSession(['admin_user_id' => $admin->id])
+            ->get(route('social.oauth', 'tiktok'))
+            ->assertRedirect(route('connections.index'))
+            ->assertSessionHasErrors([
+                'oauth' => 'TikTok requires TIKTOK_REDIRECT_URI to be an HTTPS callback URL registered in the TikTok app. Use a public HTTPS domain or tunnel URL.',
+            ]);
+    }
+
+    public function test_tiktok_token_exchange_uses_the_configured_redirect_uri(): void
+    {
+        Http::preventStrayRequests();
+
+        $admin = User::factory()->create();
+        $redirectUri = 'https://shop.example/admin/connections/tiktok/callback';
+        config([
+            'social.oauth.tiktok.client_id' => 'sandbox-client-key',
+            'social.oauth.tiktok.client_secret' => 'sandbox-client-secret',
+            'social.oauth.tiktok.redirect_uri' => $redirectUri,
+        ]);
+        Http::fake([
+            config('social.oauth.tiktok.token_url') => Http::response([
+                'access_token' => 'tiktok-access-token',
+                'refresh_token' => 'tiktok-refresh-token',
+                'open_id' => 'tiktok-user-1',
+                'expires_in' => 7200,
+            ]),
+        ]);
+
+        $state = str_repeat('a', 48);
+        $codeVerifier = str_repeat('b', 64);
+        $this->withSession([
+            'admin_user_id' => $admin->id,
+            'social_oauth_state' => $state,
+            'social_oauth_provider' => 'tiktok',
+            'social_oauth_code_verifier' => $codeVerifier,
+        ])->get(route('social.oauth.callback', [
+            'provider' => 'tiktok',
+            'state' => $state,
+            'code' => 'authorization-code',
+        ]))
+            ->assertRedirect(route('connections.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('social_connections', [
+            'provider' => 'tiktok',
+            'external_id' => 'tiktok-user-1',
+        ]);
+        Http::assertSent(fn (Request $request): bool => $request->url() === config('social.oauth.tiktok.token_url')
+            && $request['redirect_uri'] === $redirectUri
+            && $request['code_verifier'] === $codeVerifier);
+    }
+
+    public function test_tiktok_callback_rejects_missing_pkce_verifier(): void
+    {
+        Http::preventStrayRequests();
+
+        $admin = User::factory()->create();
+        $state = str_repeat('a', 48);
+        config(['social.oauth.tiktok.redirect_uri' => 'https://shop.example/admin/connections/tiktok/callback']);
+
+        $this->withSession([
+            'admin_user_id' => $admin->id,
+            'social_oauth_state' => $state,
+            'social_oauth_provider' => 'tiktok',
+        ])->get(route('social.oauth.callback', [
+            'provider' => 'tiktok',
+            'state' => $state,
+            'code' => 'authorization-code',
+        ]))
+            ->assertStatus(419);
+
+        Http::assertNothingSent();
     }
 }
