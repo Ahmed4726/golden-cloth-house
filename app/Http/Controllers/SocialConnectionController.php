@@ -176,7 +176,7 @@ class SocialConnectionController extends Controller
             $instagramUserToken = $longLivedToken->json('access_token');
             $expiresIn = $longLivedToken->json('expires_in');
 
-            if (! is_string($instagramUserToken) || $instagramUserToken === '' || ! is_numeric($expiresIn)) {
+            if (! is_string($instagramUserToken) || $instagramUserToken == '' || ! is_numeric($expiresIn)) {
                 throw new \RuntimeException('Meta returned an invalid long-lived Instagram user token.');
             }
 
