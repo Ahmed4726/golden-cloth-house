@@ -23,8 +23,8 @@ class TikTokPublisher implements SocialPublisher
             throw new RuntimeException('TikTok connection has no access token.');
         }
         $base = rtrim(config('social.tiktok.api_url'), '/');
-        $h = ['Authorization' => 'Bearer '.$connection->access_token, 'Content-Type' => 'application/json'];
-        $creator = Http::withHeaders($h)->post("$base/v2/post/publish/creator_info/query/");
+        $h = ['Authorization' => 'Bearer '.$connection->access_token, 'Content-Type' => 'application/json; charset=UTF-8'];
+        $creator = Http::withHeaders($h)->send('POST', "$base/v2/post/publish/creator_info/query/");
         if ($creator->failed() || $creator->json('error.code') !== 'ok') {
             throw new RuntimeException('TikTok creator info failed: '.$creator->body());
         }
@@ -59,7 +59,7 @@ class TikTokPublisher implements SocialPublisher
         string $mimeType
     ): array {
         $headers = $this->headers($connection);
-        $creator = Http::withHeaders($headers)->post($this->endpoint('post/publish/creator_info/query/'));
+        $creator = Http::withHeaders($headers)->send('POST', $this->endpoint('post/publish/creator_info/query/'));
 
         if ($creator->failed() || $creator->json('error.code') !== 'ok') {
             throw new RuntimeException('TikTok creator info failed: '.$creator->body());

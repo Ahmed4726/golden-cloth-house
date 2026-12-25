@@ -135,6 +135,50 @@ class SocialVideoPostControllerTest extends TestCase
             && ! isset($request['post_info']));
     }
 
+    public function test_standard_tiktok_video_publishing_sends_an_empty_json_object_for_creator_info(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://open.tiktokapis.com/v2/post/publish/creator_info/query/' => Http::response([
+                'data' => ['privacy_level_options' => ['PUBLIC_TO_EVERYONE']],
+                'error' => ['code' => 'ok'],
+            ]),
+            'https://open.tiktokapis.com/v2/post/publish/video/init/' => Http::response([
+                'data' => ['publish_id' => 'publish-url-123'],
+                'error' => ['code' => 'ok'],
+            ]),
+        ]);
+
+        $admin = User::factory()->create();
+        $connection = $this->createConnection(
+            SocialProvider::TikTok,
+            'Shop TikTok',
+            ['scope' => 'user.info.basic,video.publish'],
+        );
+
+        $response = $this->withSession(['admin_user_id' => $admin->id])
+            ->post(route('posts.store'), [
+                'title' => 'Summer collection',
+                'caption' => 'See the summer collection.',
+                'media_type' => 'video',
+                'video_url' => 'https://cdn.example.com/summer.mp4',
+                'connections' => [$connection->id],
+                'action' => 'publish',
+            ]);
+
+        $post = SocialPost::firstOrFail();
+        $response->assertRedirect(route('posts.show', $post))
+            ->assertSessionHas('success', 'Publishing was accepted and is still processing on one or more platforms.');
+
+        $this->assertDatabaseHas('social_post_publications', [
+            'social_post_id' => $post->id,
+            'status' => 'processing',
+            'external_id' => 'publish-url-123',
+        ]);
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/'
+            && $request->body() === '');
+    }
+
     public function test_admin_can_upload_a_local_video_file_for_tiktok_direct_publishing(): void
     {
         Http::preventStrayRequests();
@@ -203,6 +247,9 @@ class SocialVideoPostControllerTest extends TestCase
             && $request['source_info']['source'] === 'FILE_UPLOAD'
             && $request['post_info']['title'] === 'New summer arrivals.'
             && $request['post_info']['privacy_level'] === 'PUBLIC_TO_EVERYONE');
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/'
+            && $request->method() === 'POST'
+            && $request->body() === '');
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://upload.example.com/video'
             && $request->method() === 'PUT'
             && $request->header('Content-Range') === ['bytes 0-10239/10240']);
