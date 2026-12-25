@@ -47,6 +47,7 @@
                     <a class="nav-link text-white {{ request()->routeIs('connections.*') ? 'active' : '' }}" href="{{ route('connections.index') }}"><i class="fa-solid fa-share-nodes me-2"></i>Social Connections</a>
                     <a class="nav-link text-white {{ request()->routeIs('posts.*') ? 'active' : '' }}" href="{{ route('posts.index') }}"><i class="fa-solid fa-paper-plane me-2"></i>Social Posts</a>
                     <a class="nav-link text-white {{ request()->routeIs('posts.create') ? 'active' : '' }}" href="{{ route('posts.create') }}"><i class="fa-solid fa-circle-plus me-2"></i>Create Post</a>
+                    <a class="nav-link text-white {{ request()->routeIs('video-posts.*') ? 'active' : '' }}" href="{{ route('video-posts.create') }}"><i class="fa-solid fa-film me-2"></i>Video Composer</a>
                 </nav>
                 <div class="mt-auto pt-4">
                     <form method="POST" action="{{ route('logout') }}">

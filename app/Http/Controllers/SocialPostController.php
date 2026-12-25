@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\SocialProvider;
 use App\Models\Product;
 use App\Models\SocialConnection;
 use App\Models\SocialPost;
@@ -152,6 +153,16 @@ class SocialPostController extends Controller
 
     public function publish(SocialPost $post, SocialPostPublishingService $publisher)
     {
+        $hasTikTokInboxDraft = $post->publications()
+            ->where('provider', SocialProvider::TikTok)
+            ->get()
+            ->contains(fn ($publication): bool => $publication->status === 'draft'
+                || data_get($publication->response, 'draft_upload') === true);
+
+        if ($hasTikTokInboxDraft) {
+            return back()->with('error', 'This video is waiting in TikTok. Add its description and publish it from TikTok.');
+        }
+
         foreach ($post->publications()->whereIn('status', ['queued', 'failed', 'draft'])->get() as $publication) {
             $publication->update(['status' => 'queued', 'error' => null]);
         }

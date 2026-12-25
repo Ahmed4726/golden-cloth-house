@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4"><div><h1 class="h2 fw-bold mb-1">Posts</h1><div class="text-secondary">Draft, publish and review multi-channel posts.</div></div><a class="btn btn-dark" href="{{ route('posts.create') }}">Create Post</a></div>
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4"><div><h1 class="h2 fw-bold mb-1">Posts</h1><div class="text-secondary">Draft, publish and review multi-channel posts.</div></div><div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-dark" href="{{ route('video-posts.create') }}">Video composer</a><a class="btn btn-dark" href="{{ route('posts.create') }}">Create Post</a></div></div>
     <form class="card border-0 shadow-sm mb-4" method="GET" action="{{ route('posts.index') }}">
         <div class="card-body">
             <div class="row g-2 align-items-end">

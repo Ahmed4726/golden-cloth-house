@@ -19,6 +19,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SocialConnectionController;
 use App\Http\Controllers\SocialPostController;
 use App\Http\Controllers\SocialProviderController;
+use App\Http\Controllers\SocialVideoPostController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreSettingController;
 use App\Models\Category;
@@ -130,6 +131,8 @@ Route::middleware('admin.session')->prefix('admin')->group(function () {
     Route::get('/posts', [SocialPostController::class, 'index'])->name('posts.index');
     Route::get('/posts/create', [SocialPostController::class, 'create'])->name('posts.create');
     Route::post('/posts', [SocialPostController::class, 'store'])->name('posts.store');
+    Route::get('/video-posts/create', [SocialVideoPostController::class, 'create'])->name('video-posts.create');
+    Route::post('/video-posts', [SocialVideoPostController::class, 'store'])->name('video-posts.store');
     Route::get('/posts/{post}', [SocialPostController::class, 'show'])->name('posts.show');
     Route::post('/posts/{post}/publish', [SocialPostController::class, 'publish'])->name('posts.publish');
     Route::get('/api/readiness', [SocialProviderController::class, 'readiness'])->name('social.readiness');

@@ -69,6 +69,67 @@ class YouTubePublisher implements SocialPublisher
         return ['external_id' => $upload->json('id'), 'response' => $upload->json()];
     }
 
+    public function publishVideoFile(
+        SocialPost $post,
+        SocialConnection $connection,
+        SocialPostPublication $publication,
+        string $filePath,
+        string $mimeType,
+    ): array {
+        $videoSize = filesize($filePath);
+
+        if ($videoSize === false || $videoSize < 1) {
+            throw new RuntimeException('The stored video file is empty or unavailable.');
+        }
+
+        $token = $this->token($connection);
+        $base = rtrim(config('social.youtube.api_url'), '/');
+        $metadata = [
+            'snippet' => [
+                'title' => mb_substr($post->title ?: 'Golden Cloth House', 0, 100),
+                'description' => $post->caption,
+                'categoryId' => '22',
+            ],
+            'status' => ['privacyStatus' => 'public'],
+        ];
+        $init = Http::connectTimeout(5)
+            ->timeout(30)
+            ->withToken($token)
+            ->withHeaders([
+                'X-Upload-Content-Length' => (string) $videoSize,
+                'X-Upload-Content-Type' => $mimeType,
+            ])
+            ->withBody(json_encode($metadata, JSON_THROW_ON_ERROR), 'application/json; charset=UTF-8')
+            ->post("$base/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status");
+
+        if ($init->failed() || ! $init->header('Location')) {
+            throw new RuntimeException('YouTube upload session failed: '.$init->body());
+        }
+
+        $file = fopen($filePath, 'rb');
+
+        if ($file === false) {
+            throw new RuntimeException('The stored video file could not be opened for YouTube upload.');
+        }
+
+        try {
+            $upload = Http::connectTimeout(10)
+                ->timeout(600)
+                ->withToken($token)
+                ->withHeaders(['Content-Length' => (string) $videoSize])
+                ->withBody($file, $mimeType)
+                ->put($init->header('Location'));
+        } finally {
+            fclose($file);
+        }
+
+        if ($upload->failed()) {
+            throw new RuntimeException('YouTube upload failed: '.$upload->body());
+        }
+
+        return ['external_id' => $upload->json('id'), 'response' => $upload->json()];
+    }
+
     private function token(SocialConnection $c): string
     {
         if ($c->token_expires_at?->isFuture()) {
